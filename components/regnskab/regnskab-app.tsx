@@ -166,12 +166,7 @@ export function RegnskabApp({ initial }: { initial: RegnskabData }) {
             <InvestmentDistribution surebets={surebets} />
           </div>
         </div>
-        <details className="rg-glass rounded-2xl p-4">
-          <summary className="cursor-pointer select-none text-sm font-semibold">{tx("Importer kuponer med AI")}</summary>
-          <div className="mt-4">
-            <ImportCoupon onAnalysed={openFromCoupons} />
-          </div>
-        </details>
+        <ImportCoupon onAnalysed={openFromCoupons} />
         <SurebetsTable rows={surebets} onAdd={openAdd} onStatus={setStatus} onDelete={remove} />
         <div className="grid gap-4 lg:grid-cols-5 lg:gap-5">
           <div className="min-w-0 lg:col-span-3">
