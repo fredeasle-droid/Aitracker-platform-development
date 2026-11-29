@@ -7,6 +7,7 @@ import { GUIDES } from '@/lib/guides'
 import { isLocale, LOCALES, type Locale } from '@/lib/i18n'
 import { getSeoDashboard, type SeoKeywordRow, type SeoTotals } from '@/lib/seo/dashboard'
 import { getSearchConsoleConfig } from '@/lib/seo/search-console'
+import { SEO_LOCALES } from '@/lib/seo/sync'
 import { PUBLIC_PAGES, SITE_URL } from '@/lib/site'
 import { SeoTrendChart } from '@/components/seo/seo-trend-chart'
 import { SyncButton } from '@/components/seo/sync-button'
@@ -116,7 +117,7 @@ function CountrySwitcher({ active }: { active: Locale }) {
   return (
     <nav aria-label="Vælg land" className="-mx-4 overflow-x-auto px-4 lg:mx-0 lg:px-0">
       <ul className="flex w-max gap-2">
-        {(Object.keys(LOCALES) as Locale[]).map((code) => {
+        {SEO_LOCALES.map((code) => {
           const selected = code === active
           return (
             <li key={code}>
