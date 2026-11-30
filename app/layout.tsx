@@ -35,11 +35,9 @@ export async function generateMetadata(): Promise<Metadata> {
     manifest: '/manifest.webmanifest',
     appleWebApp: { capable: true, title: 'BetTracker', statusBarStyle: 'black-translucent' },
     icons: {
-      icon: [
-        { url: '/icon.svg', type: 'image/svg+xml' },
-        { url: '/icons/favicon-64.png', sizes: '64x64', type: 'image/png' },
-      ],
-      apple: '/apple-icon.png',
+      icon: [{ url: '/icons/favicon-64.png', sizes: '64x64', type: 'image/png' }],
+      shortcut: '/icons/favicon-64.png',
+      apple: [{ url: '/icons/bettracker-512.png', sizes: '512x512', type: 'image/png' }],
     },
   }
 }

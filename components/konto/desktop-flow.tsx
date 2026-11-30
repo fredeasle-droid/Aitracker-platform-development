@@ -31,6 +31,7 @@ import { StripeCheckout } from '@/components/konto/stripe-checkout'
 import { LoginStep } from '@/app/konto/login-step'
 import { OnboardingStep } from '@/components/konto/onboarding-step'
 import { useLocale } from '@/components/locale-provider'
+import { LOCALES, PHONE_DIALING_CODES } from '@/lib/i18n'
 import { localizedInternalHref } from '@/lib/localized-href'
 
 const STEPS = ['Dine oplysninger', 'Vælg abonnement', 'Betalingsoplysninger'] as const
@@ -157,10 +158,11 @@ const BENEFITS = [
 ] as const
 
 function DetailsStep({ onNext, onLogin }: { onNext: () => void; onLogin: () => void }) {
-  const { tx } = useLocale();
+  const { t, tx, locale } = useLocale();
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
+  const phoneCountry = new Intl.DisplayNames([LOCALES[locale].tag], { type: 'region' }).of(LOCALES[locale].countryCode) ?? LOCALES[locale].label
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -174,10 +176,10 @@ function DetailsStep({ onNext, onLogin }: { onNext: () => void; onLogin: () => v
         username: String(data.get('username')).trim(),
         email: String(data.get('email')).trim(),
         password: String(data.get('password')),
-        ...(phone ? { phone: `+45 ${phone}` } : {}),
+        ...(phone ? { phone: `+${PHONE_DIALING_CODES[locale]} ${phone}` } : {}),
       })
       if (result.error) {
-        setError(result.error.message ?? 'Kontoen kunne ikke oprettes. Brugernavn eller e-mail er måske allerede i brug.')
+        setError(t('signupFailedDesk'))
         return
       }
       onNext()
@@ -217,8 +219,8 @@ function DetailsStep({ onNext, onLogin }: { onNext: () => void; onLogin: () => v
           <input id="signup-email" name="email" type="email" required autoComplete="email" placeholder={tx("din@email.com")} className={input} />
         </Field>
         <Field id="signup-phone" label={tx("Telefonnummer (valgfrit)")} icon={<Smartphone />}>
-          <Flag code="dk" label={tx("Danmark")} className="size-6" />
-          <span className="text-[16px] text-white">+45</span>
+          <Flag code={LOCALES[locale].countryCode.toLowerCase()} label={phoneCountry} className="size-6" />
+          <span className="text-[16px] text-white">+{PHONE_DIALING_CODES[locale]}</span>
           <input id="signup-phone" name="phone" type="tel" inputMode="tel" autoComplete="tel-national" placeholder="12 34 56 78" className={input} />
         </Field>
         <Field id="signup-password" label={tx("Adgangskode")} icon={<LockKeyhole />} className="col-span-2">
