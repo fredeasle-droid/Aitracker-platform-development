@@ -10,6 +10,7 @@ import { PushAlertsForm } from '@/components/konto/min-side/push-alerts-form'
 import { PushBroadcastForm } from '@/components/konto/min-side/push-broadcast-form'
 import { TelegramCard } from '@/components/konto/min-side/telegram-card'
 import { OwnerToolsCard } from '@/components/konto/min-side/owner-tools-card'
+import { AdminAnalyticsDashboard } from '@/components/konto/admin-analytics-dashboard'
 import type { SmsSettingsInput } from './sms-actions'
 import type { PushSettingsInput } from './push-actions'
 import { formatDate, type AccountInvoice, type AccountSubscription, type AccountUser } from './account-types'
@@ -46,6 +47,8 @@ export function MinSide({ user, subscription, invoices, testAccess, smsSettings,
             <p className="text-[12px] text-[#7f95b0]">Medlem siden {formatDate(user.createdAt)}</p>
           </div>
         </div>
+
+        {isOwner && <div className="mt-4 lg:mt-6"><AdminAnalyticsDashboard /></div>}
 
         <div className="mt-3 space-y-4 lg:mt-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-5 lg:space-y-0 xl:grid-cols-3">
           <div className="space-y-4 lg:row-span-2 xl:row-span-1">
