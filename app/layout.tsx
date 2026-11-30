@@ -2,6 +2,7 @@ import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
 import { Roboto } from 'next/font/google'
 import { Suspense } from 'react'
+import { AnalyticsConsent } from '@/components/site/analytics-consent'
 import { LocaleProvider } from '@/components/locale-provider'
 import { DesktopSidebar } from '@/components/desktop/desktop-sidebar'
 import { ChromeGate } from '@/components/site/chrome-gate'
@@ -86,6 +87,9 @@ export default async function RootLayout({
           <GlobalFooter />
         </ChromeGate>
         {process.env.NODE_ENV === 'production' && <Analytics />}
+        <Suspense fallback={null}>
+          <AnalyticsConsent />
+        </Suspense>
         </LocaleProvider>
       </body>
     </html>

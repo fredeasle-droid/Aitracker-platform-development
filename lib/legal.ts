@@ -10,7 +10,7 @@ export const COMPANY: { brand: string; email: string; legalName?: string; cvr?: 
   legalName: "ODDSLOGIC LTD",
 };
 
-export const LEGAL_UPDATED = "23. november 2026";
+export const LEGAL_UPDATED = "30. november 2026";
 
 export type LegalBlock = { p: string } | { ul: string[] };
 export type LegalSection = { id: string; title: string; blocks: LegalBlock[] };
@@ -282,10 +282,10 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     title: "Cookies",
     blocks: [
       {
-        p: "Vi bruger cookies, der er nødvendige for, at tjenesten virker: en session-cookie, der holder dig logget ind, og en teknisk cookie, der genkender din browser og dine indstillinger, så du får samme oplevelse, når du kommer tilbage. De kræver ikke samtykke efter cookiebekendtgørelsen.",
+        p: "Vi bruger nødvendige cookies for at få tjenesten til at fungere, herunder en session-cookie til login og en cookie, der husker dit valg om statistik. De kræver ikke samtykke efter cookiebekendtgørelsen.",
       },
       {
-        p: "Vi bruger ikke cookies til markedsføring eller til at følge dig på tværs af andre websteder. Du kan altid slette cookies i din browser, men så virker login og nogle funktioner ikke.",
+        p: "Hvis du accepterer statistikcookies, bruger vi Google Analytics 4 til at måle besøg, trafikkilder og brugen af vores sider. Google Analytics sættes først i gang efter dit samtykke. Statistikken hjælper os med at forstå og forbedre hjemmesiden. Du kan til enhver tid ændre eller trække dit valg tilbage via knappen Cookieindstillinger nederst på siden. Hvis du afviser, sender vi ikke Google Analytics-data fra din browser.",
       },
     ],
   },
