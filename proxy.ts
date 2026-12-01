@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { getSessionCookie } from 'better-auth/cookies'
-import { LOCALE_HEADER, localePath, stripLocalePrefix } from '@/lib/i18n'
+import { isLocale, LOCALES, LOCALE_COOKIE, LOCALE_HEADER, localePath, stripLocalePrefix, type Locale } from '@/lib/i18n'
 import { canonicalRoute } from '@/lib/route-slugs'
 import { isIndexed } from '@/lib/locale-packs'
 import { MAINTENANCE_BYPASS_COOKIE, getOpensAt, isMaintenanceActive } from '@/lib/maintenance'
@@ -20,6 +20,33 @@ const MAINTENANCE_OPEN_PATHS = ['/lukket', '/api']
 
 function isMaintenanceOpenPath(pathname: string) {
   return MAINTENANCE_OPEN_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))
+}
+
+function preferredLocale(acceptLanguage: string | null): Locale | null {
+  if (!acceptLanguage) return null
+
+  const preferences = acceptLanguage
+    .split(',')
+    .map((entry, index) => {
+      const [tag, ...parameters] = entry.trim().split(';')
+      const quality = parameters.find((parameter) => parameter.trim().startsWith('q='))
+      const weight = quality ? Number(quality.trim().slice(2)) : 1
+      return { tag: tag?.trim().toLowerCase().replace(/_/g, '-'), weight, index }
+    })
+    .filter((entry) => entry.tag && entry.tag !== '*' && entry.weight > 0 && entry.weight <= 1)
+    .sort((a, b) => b.weight - a.weight || a.index - b.index)
+
+  for (const preference of preferences) {
+    const exact = (Object.keys(LOCALES) as Locale[]).find(
+      (locale) => isLocale(locale) && LOCALES[locale].tag.toLowerCase() === preference.tag,
+    )
+    if (exact) return exact
+
+    const language = preference.tag.split('-')[0]
+    if (isLocale(language)) return language
+  }
+
+  return null
 }
 
 // Returns a response when the visitor should see the "closed" page, or null to continue as normal.
@@ -59,6 +86,19 @@ export function proxy(request: NextRequest) {
 
   const closed = maintenanceResponse(request)
   if (closed) return closed
+
+  if (pathname === '/' && (request.method === 'GET' || request.method === 'HEAD')) {
+    const savedLocale = request.cookies.get(LOCALE_COOKIE)?.value
+    const locale = isLocale(savedLocale) ? savedLocale : preferredLocale(request.headers.get('accept-language'))
+    if (locale && locale !== 'da') {
+      const target = request.nextUrl.clone()
+      target.pathname = localePath(locale, '/')
+      const response = NextResponse.redirect(target)
+      response.headers.set('Cache-Control', 'private, no-store')
+      response.headers.set('Vary', 'Accept-Language, Cookie')
+      return response
+    }
+  }
 
   // Old or untranslated addresses (e.g. /en/guide/hvad-er-surebets) move permanently to the localized one.
   if (locale && (request.method === 'GET' || request.method === 'HEAD')) {
