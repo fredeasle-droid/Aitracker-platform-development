@@ -104,6 +104,7 @@ function toSurebet({ primary: o, alternatives }: Group, now: number): Surebet {
     league: o.league,
     leagueShort: leagueShort(o.league),
     foundAgo: foundAgo(o.createdTs, now),
+    foundAt: o.createdTs,
     time: o.kickoffLabel,
     market: o.player ? `${o.player} · ${o.market}` : o.market,
     legs: [

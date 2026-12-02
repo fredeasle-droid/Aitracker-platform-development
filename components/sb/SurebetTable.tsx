@@ -300,11 +300,12 @@ function ListHeader({ count }: { count: number }) {
   const { allOn, selected, toggle, selectAll } = useBookmakerFilter();
   const { inSport, bookmakers, sport } = useSurebets();
   const { t } = useLocale();
+  const sportLabels = { Fodbold: t("sbFootball"), Basketball: t("sbBasketball"), Tennis: t("sbTennis"), Ishockey: t("sbIceHockey"), Esport: t("sbEsport") };
   return (
     <div className="px-1 pb-3 md:px-4 md:pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <h2 className="text-[19px] font-extrabold tracking-tight">{sport ? t("sbSureSport", { sport }) : t("sbTodaySure")}</h2>
+          <h2 className="text-[19px] font-extrabold tracking-tight">{sport ? t("sbSureSport", { sport: sportLabels[sport as keyof typeof sportLabels] ?? sport }) : t("sbTodaySure")}</h2>
           <span key={count} className="count-pop rounded-full bg-primary/25 px-2 py-0.5 text-xs font-bold tabular-nums text-primary-glow ring-1 ring-primary/40">
             {count}
             {!allOn && <span className="text-muted-foreground"> / {inSport.length}</span>}
@@ -341,10 +342,17 @@ function ListHeader({ count }: { count: number }) {
 }
 
 function EmptyState() {
-  const { selectAll, selected } = useBookmakerFilter();
-  const { surebets } = useSurebets();
+  const { selectAll, selected, allOn } = useBookmakerFilter();
+  const { surebets, sport, setSport, query, setQuery, minProfit, setMinProfit } = useSurebets();
   const { t } = useLocale();
   const none = surebets.length === 0;
+  const otherFilters = !!sport || !!query.trim() || minProfit > 0;
+  const resetFilters = () => {
+    setSport(null);
+    setQuery("");
+    setMinProfit(0);
+    selectAll();
+  };
   return (
     <div className="row-enter flex flex-col items-center px-6 py-14 text-center">
       <span className="find-icon mb-4 flex h-14 w-14 items-center justify-center rounded-2xl">
@@ -352,11 +360,11 @@ function EmptyState() {
       </span>
       <div className="text-[17px] font-bold">{none ? t("sbEmptyNone") : t("sbEmptyFiltered")}</div>
       <p className="mt-1.5 max-w-[340px] text-[13.5px] leading-snug text-muted-foreground">
-        {none ? t("sbEmptyNoneText") : selected.length === 0 ? t("sbEmptyNoBk") : t("sbEmptyFewBk")}
+        {none ? t("sbEmptyNoneText") : otherFilters ? t("noMatches") : selected.length === 0 ? t("sbEmptyNoBk") : !allOn ? t("sbEmptyFewBk") : t("noMatches")}
       </p>
       {!none && (
-        <button onClick={selectAll} className="btn-shine bg-gradient-primary relative mt-5 overflow-hidden rounded-lg px-5 py-2 text-sm font-bold text-primary-foreground shadow-glow transition hover:brightness-110">
-          {t("sbShowAllBk")}
+        <button onClick={resetFilters} className="btn-shine bg-gradient-primary relative mt-5 overflow-hidden rounded-lg px-5 py-2 text-sm font-bold text-primary-foreground shadow-glow transition hover:brightness-110">
+          {t("reset")}
         </button>
       )}
     </div>
@@ -367,17 +375,24 @@ export function SurebetTable() {
   const [starred, setStarred] = useState<Record<number, boolean>>({});
   const toggle = (id: number) => setStarred((s) => ({ ...s, [id]: !s[id] }));
   const { selected } = useBookmakerFilter();
-  const { inSport } = useSurebets();
+  const { inSport, query, minProfit, sort, nameOf } = useSurebets();
   const { t } = useLocale();
   const allRows = useMemo(
     () => inSport.map((b) => ({ b, legs: b.legs, pct: surebetProfitPct(b.legs.map((l) => l.odds)) })),
     [inSport],
   );
-  const rows = useMemo(
-    () => [...visibleSurebets(allRows, selected)].sort((x, y) => y.pct - x.pct),
-    [allRows, selected],
-  );
-  const bestId = rows[0]?.b.id ?? null;
+  const rows = useMemo(() => {
+    const needle = query.trim().toLocaleLowerCase();
+    return visibleSurebets(allRows, selected)
+      .filter(({ b, pct }) => {
+        if (pct < minProfit) return false;
+        if (!needle) return true;
+        return [b.home.name, b.away.name, b.league, ...b.legs.map((leg) => nameOf(leg.bookmaker))]
+          .some((value) => value.toLocaleLowerCase().includes(needle));
+      })
+      .sort((x, y) => sort === "newest" ? y.b.foundAt - x.b.foundAt : y.pct - x.pct);
+  }, [allRows, selected, query, minProfit, sort, nameOf]);
+  const bestId = rows.reduce<(typeof rows)[number] | null>((best, row) => !best || row.pct > best.pct ? row : best, null)?.b.id ?? null;
   return (
     <>
       {/* Phone: one card per match */}

@@ -32,6 +32,7 @@ export type Surebet = {
   leagueShort: string;
   /** How long ago the scanner found it, e.g. "7s" or "21m". */
   foundAgo: string;
+  foundAt: number;
   time: string;
   market: string;
   legs: [Leg, Leg];
