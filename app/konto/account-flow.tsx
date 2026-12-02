@@ -13,7 +13,7 @@ import { useLocale } from '@/components/locale-provider'
 import { localizedInternalHref } from '@/lib/localized-href'
 
 
-export function AccountFlow({ aside, startInLogin = false, allowTestAccess = false, returnTo }: { aside: React.ReactNode; startInLogin?: boolean; allowTestAccess?: boolean; returnTo?: string }) {
+export function AccountFlow({ startInLogin = false, allowTestAccess = false, returnTo }: { startInLogin?: boolean; allowTestAccess?: boolean; returnTo?: string }) {
   const { t, locale } = useLocale()
   const [step, setStep] = useState(1)
   const [plan, setPlan] = useState<Plan>('premium')
@@ -37,7 +37,6 @@ export function AccountFlow({ aside, startInLogin = false, allowTestAccess = fal
           returnTo={returnTo}
         />
       </div>
-      {aside}
     </div>
     <main className="min-h-dvh px-3 pb-8 pt-2 text-[#f3f6fc] sm:px-5 lg:hidden">
       <div className="mx-auto w-full max-w-[390px]">
