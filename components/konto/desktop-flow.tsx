@@ -261,14 +261,14 @@ function DetailsStep({ onNext, onLogin }: { onNext: () => void; onLogin: () => v
       </ul>
 
       <label className="mt-6 flex items-center gap-3 text-[16px] text-[#e6ecf7]">
-        <input type="checkbox" name="terms" required defaultChecked className="size-6 shrink-0 rounded-md accent-[#1682ff]" />
+        <input type="checkbox" name="terms" required className="size-6 shrink-0 rounded-md accent-[#1682ff]" />
         <span>
-          {tx("Jeg er mindst 18 år, og jeg accepterer")}{' '}
-          <Link href="/" className="text-[#42aeff] underline">
-            {tx("vilkår")}</Link>{' '}
-          {tx("og")}{' '}
-          <Link href="/" className="text-[#42aeff] underline">
-            {tx("privatlivspolitikt")}</Link>
+          {t('ageAccept')}{' '}
+          <Link href="/vilkaar" className="text-[#42aeff] underline">
+            {t('terms')}</Link>{' '}
+          {t('and')}{' '}
+          <Link href="/privatlivspolitik" className="text-[#42aeff] underline">
+            {t('privacy')}</Link>
           .
         </span>
       </label>
