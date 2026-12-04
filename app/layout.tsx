@@ -9,6 +9,7 @@ import { ChromeGate } from '@/components/site/chrome-gate'
 import { GlobalFooter } from '@/components/site/global-footer'
 import { RootHeader } from '@/components/site/global-header'
 import { PageShell } from '@/components/site/page-shell'
+import { FloatingSupport } from '@/components/support/floating-support'
 import { LOCALES, OG_LOCALE } from '@/lib/i18n'
 import { getServerLocale, getServerT } from '@/lib/locale-server'
 import { SITE_NAME, SITE_URL } from '@/lib/site'
@@ -86,6 +87,7 @@ export default async function RootLayout({
         <ChromeGate>
           <GlobalFooter />
         </ChromeGate>
+        <FloatingSupport />
         {process.env.NODE_ENV === 'production' && <Analytics />}
         <Suspense fallback={null}>
           <AnalyticsConsent />
