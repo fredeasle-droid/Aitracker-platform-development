@@ -35,6 +35,7 @@ export type Surebet = {
   foundAt: number;
   time: string;
   market: string;
+  profitPct: number;
   legs: [Leg, Leg];
   alternatives: LegAlternative[];
   accent: "success" | "warning" | "primary" | "violet";

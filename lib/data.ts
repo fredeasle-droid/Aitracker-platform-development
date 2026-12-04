@@ -35,6 +35,16 @@ export type Opportunity = {
   isDemo?: boolean
 }
 
+export function hideOpportunityOdds(o: Opportunity): Opportunity {
+  return {
+    ...o,
+    market: '',
+    player: undefined,
+    a: { ...o.a, label: '', odds: 0 },
+    b: { ...o.b, label: '', odds: 0 },
+  }
+}
+
 export type BetRow = {
   id: number
   sport: string

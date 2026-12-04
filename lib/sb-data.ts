@@ -3,7 +3,7 @@ import { getAllOpportunities, type Opportunity } from '@/lib/data'
 import { MAX_OPPORTUNITIES } from '@/lib/limits'
 import { displaySport } from '@/lib/scrapers/types'
 import { LOCAL_BOOKMAKERS, LOCAL_IDS, bookmakerKey } from '@/lib/local-bookmakers'
-import type { BookmakerCategory, BookmakerInfo, LegAlternative, Surebet } from '@/components/sb/data'
+import { surebetProfitPct, type BookmakerCategory, type BookmakerInfo, type LegAlternative, type Surebet } from '@/components/sb/data'
 
 export type SbSport = { label: string; count: number }
 
@@ -107,6 +107,7 @@ function toSurebet({ primary: o, alternatives }: Group, now: number): Surebet {
     foundAt: o.createdTs,
     time: o.kickoffLabel,
     market: o.player ? `${o.player} · ${o.market}` : o.market,
+    profitPct: surebetProfitPct([o.a.odds, o.b.odds]),
     legs: [
       { bookmaker: bookmakerKey(o.a.bookmaker), pick: o.a.label, odds: o.a.odds },
       { bookmaker: bookmakerKey(o.b.bookmaker), pick: o.b.label, odds: o.b.odds },
@@ -116,7 +117,7 @@ function toSurebet({ primary: o, alternatives }: Group, now: number): Surebet {
   }
 }
 
-export async function getSbData(): Promise<SbData> {
+export async function getSbData(hasOddsAccess = false): Promise<SbData> {
   const all = (await getAllOpportunities()).filter(hasRealBookmakers)
   const now = Date.now()
   const fresh = [...all].sort((a, b) => b.createdTs - a.createdTs)
@@ -143,7 +144,16 @@ export async function getSbData(): Promise<SbData> {
   const sports = [...sportCounts.entries()].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count)
 
   return {
-    surebets: groups.map((g) => toSurebet(g, now)),
+    surebets: groups.map((g) => {
+      const bet = toSurebet(g, now)
+      if (hasOddsAccess) return bet
+      return {
+        ...bet,
+        market: '',
+        legs: bet.legs.map((leg) => ({ bookmaker: leg.bookmaker, pick: '', odds: 0 })) as Surebet['legs'],
+        alternatives: [],
+      }
+    }),
     bookmakers,
     sports,
     lastScanSec: fresh[0] ? Math.max(1, Math.floor((now - fresh[0].createdTs) / 1000)) : null,

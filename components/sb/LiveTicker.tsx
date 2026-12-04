@@ -1,5 +1,5 @@
 "use client";
-import { formatPct, surebetProfitPct, teamShort } from "./data";
+import { formatPct, teamShort } from "./data";
 import { Crest } from "./Crest";
 import { useSurebets } from "./surebets-context";
 import { useLocale } from "@/components/locale-provider";
@@ -8,7 +8,7 @@ import { useLocale } from "@/components/locale-provider";
 export function LiveTicker() {
   const { surebets } = useSurebets();
   const { t } = useLocale();
-  const items = surebets.slice(0, 20).map((b) => ({ b, pct: surebetProfitPct(b.legs.map((l) => l.odds)) }));
+  const items = surebets.slice(0, 20).map((b) => ({ b, pct: b.profitPct }));
   if (items.length === 0) return null;
   return (
     <div className="sb-panel edge-light relative flex items-center overflow-hidden rounded-2xl">

@@ -1,8 +1,8 @@
 "use client";
 import { useMemo, useState } from "react";
 import Link from "@/components/localized-link";
-import { ArrowRight, Crown, SearchX, ShieldCheck, Star, X } from "lucide-react";
-import { formatPct, surebetProfitPct, visibleSurebets, type Surebet } from "./data";
+import { ArrowRight, Crown, LockKeyhole, SearchX, ShieldCheck, Star, X } from "lucide-react";
+import { formatPct, visibleSurebets, type Surebet } from "./data";
 import { BookmakerBadge, BookmakerMark } from "./BookmakerMark";
 import { useBookmakerFilter } from "./bookmaker-filter";
 import { useSurebets } from "./surebets-context";
@@ -35,10 +35,11 @@ const calcHref = (b: Surebet) => `/beregn?id=${b.id}`;
 /** Invisible link covering the whole card/row; interactive children sit above it with z-[2]. */
 function CardLink({ b }: { b: Surebet }) {
   const { t } = useLocale();
+  const { hasOddsAccess } = useSurebets();
   return (
     <Link
-      href={calcHref(b)}
-      aria-label={t("sbCalcAria", { home: b.home.name, away: b.away.name })}
+      href={hasOddsAccess ? calcHref(b) : "/konto"}
+      aria-label={hasOddsAccess ? t("sbCalcAria", { home: b.home.name, away: b.away.name }) : t("becomeCustomer")}
       className="absolute inset-0 z-[1] rounded-[inherit] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary-glow"
     />
   );
@@ -76,6 +77,15 @@ function Match({ b }: { b: Surebet }) {
 /** The bet itself: market, then one line per bookmaker with pick and odds. */
 function BetDetails({ b, best }: { b: Surebet; best: boolean }) {
   const { t } = useLocale();
+  const { hasOddsAccess } = useSurebets();
+  if (!hasOddsAccess) {
+    return (
+      <div className="flex min-h-24 flex-col justify-center gap-2 rounded-xl border border-border bg-surface-elevated/50 px-4">
+        <span className="flex items-center gap-2 font-semibold text-foreground"><LockKeyhole className="h-4 w-4 text-primary-glow" aria-hidden="true" /> {t("marketLocked")}</span>
+        <span className="text-sm text-muted-foreground">{t("becomeCustomer")}</span>
+      </div>
+    );
+  }
   return (
     <div className="min-w-0">
       <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -180,7 +190,7 @@ function MobileCard({
   starred: boolean;
   onStar: () => void;
 }) {
-  const { bookmakers } = useSurebets();
+  const { bookmakers, hasOddsAccess } = useSurebets();
   const { t } = useLocale();
   const names = useMemo(() => new Map(bookmakers.map((bk) => [bk.id, bk.name])), [bookmakers]);
   return (
@@ -221,8 +231,8 @@ function MobileCard({
 
       <div className="relative mt-1.5 flex justify-center">
         <span className="market-pill inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md px-2.5 py-px text-[10.5px] font-bold uppercase tracking-wider text-cyan">
-          <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">{b.market}</span>
+          {hasOddsAccess ? <ShieldCheck className="h-3.5 w-3.5 shrink-0" /> : <LockKeyhole className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+          <span className="truncate">{hasOddsAccess ? b.market : t("marketLocked")}</span>
         </span>
       </div>
 
@@ -233,9 +243,9 @@ function MobileCard({
               <span className="flex h-7 min-w-0 items-center overflow-hidden">
                 <BookmakerMark id={leg.bookmaker} size="lg" />
               </span>
-              <span className="line-clamp-2 text-[11px] font-semibold leading-[1.15] text-foreground/90">{legLabel(b, leg.pick, t)}</span>
+              <span className="line-clamp-2 text-[11px] font-semibold leading-[1.15] text-foreground/90">{hasOddsAccess ? legLabel(b, leg.pick, t) : t("locked")}</span>
             </div>
-            <span className="shrink-0 text-[20px] font-extrabold leading-none tabular-nums text-primary-glow">{leg.odds.toFixed(2)}</span>
+            {hasOddsAccess ? <span className="shrink-0 text-[20px] font-extrabold leading-none tabular-nums text-primary-glow">{leg.odds.toFixed(2)}</span> : <LockKeyhole className="h-5 w-5 shrink-0 text-primary-glow" aria-hidden="true" />}
           </div>
         ))}
       </div>
@@ -258,7 +268,7 @@ function MobileCard({
         aria-hidden
         className="btn-shine bg-gradient-primary relative mt-2.5 flex h-11 items-center justify-center gap-1.5 overflow-hidden rounded-lg text-[14.5px] font-semibold text-primary-foreground shadow-glow"
       >
-        {t("sbCalcStake")} <ArrowRight className="h-4 w-4" />
+        {hasOddsAccess ? t("sbCalcStake") : t("becomeCustomer")} <ArrowRight className="h-4 w-4" />
       </span>
 
       <CardLink b={b} />
@@ -282,16 +292,17 @@ function StarButton({ on, onClick }: { on: boolean; onClick: () => void }) {
 
 function DetailsButton({ href, className, short }: { href: string; className?: string; short?: boolean }) {
   const { t } = useLocale();
+  const { hasOddsAccess } = useSurebets();
   return (
     <Link
-      href={href}
+      href={hasOddsAccess ? href : "/konto"}
       tabIndex={-1}
       className={cn(
         "btn-shine bg-gradient-primary group/btn relative z-[2] flex items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg font-semibold text-primary-foreground shadow-glow transition hover:brightness-110 active:scale-[0.98]",
         className,
       )}
     >
-      {short ? t("sbCalcShort") : t("sbCalcStake")} <ArrowRight className="h-4 w-4 transition-transform group-hover/btn:translate-x-0.5" />
+      {hasOddsAccess ? (short ? t("sbCalcShort") : t("sbCalcStake")) : t("unlock")} {hasOddsAccess ? <ArrowRight className="h-4 w-4 transition-transform group-hover/btn:translate-x-0.5" /> : <LockKeyhole className="h-4 w-4" aria-hidden="true" />}
     </Link>
   );
 }
@@ -378,7 +389,7 @@ export function SurebetTable() {
   const { inSport, query, minProfit, sort, nameOf } = useSurebets();
   const { t } = useLocale();
   const allRows = useMemo(
-    () => inSport.map((b) => ({ b, legs: b.legs, pct: surebetProfitPct(b.legs.map((l) => l.odds)) })),
+    () => inSport.map((b) => ({ b, legs: b.legs, pct: b.profitPct })),
     [inSport],
   );
   const rows = useMemo(() => {

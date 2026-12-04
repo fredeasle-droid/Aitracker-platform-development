@@ -1,9 +1,10 @@
 import type { Metadata } from 'next'
+import { getHasOddsAccess } from '@/app/access-actions'
 import { ArrowRight, Gift, Info, ShieldCheck } from 'lucide-react'
 import { BookmakerLogo } from '@/components/bookmaker-logo'
 import { DesktopAside } from '@/components/desktop/desktop-aside'
 import { DesktopBonus } from '@/components/desktop/desktop-bonus'
-import { getOpportunities } from '@/lib/data'
+import { getOpportunities, hideOpportunityOdds } from '@/lib/data'
 import { getServerLocale, getServerT } from '@/lib/locale-server'
 import { getBonusOffers } from '@/lib/bonus-offers'
 
@@ -15,7 +16,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function BonusPage() {
-  const [opportunities, locale, { t }] = await Promise.all([getOpportunities(), getServerLocale(), getServerT()])
+  const [all, locale, { t }, hasOddsAccess] = await Promise.all([getOpportunities(), getServerLocale(), getServerT(), getHasOddsAccess()])
+  const opportunities = hasOddsAccess ? all : all.map(hideOpportunityOdds)
   const offers = getBonusOffers(locale)
 
   return (

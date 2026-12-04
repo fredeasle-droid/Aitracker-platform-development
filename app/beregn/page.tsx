@@ -1,4 +1,6 @@
 import type { Metadata } from 'next'
+import { redirect } from 'next/navigation'
+import { getHasOddsAccess } from '@/app/access-actions'
 import Link from '@/components/localized-link'
 import { CalcHeroBackdrop, CalcHeroStadium } from '@/components/beregn/calc-hero'
 import { DesignScale } from '@/components/beregn/design-scale'
@@ -31,7 +33,9 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function BeregnPage({ searchParams }: { searchParams: Promise<{ id?: string }> }) {
   const { id } = await searchParams
-  const [opportunity, data, locale] = await Promise.all([getOpportunity(id ? Number(id) : undefined), getSbData(), getServerLocale()])
+  const [hasOddsAccess, locale] = await Promise.all([getHasOddsAccess(), getServerLocale()])
+  if (!hasOddsAccess) redirect(localePath(locale, '/konto'))
+  const [opportunity, data] = await Promise.all([getOpportunity(id ? Number(id) : undefined), getSbData(true)])
   const text = calculatorText(locale)
 
   return (

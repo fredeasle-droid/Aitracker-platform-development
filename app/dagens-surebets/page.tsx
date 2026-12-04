@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from '@/components/localized-link'
 import { ArrowRight, Lock } from 'lucide-react'
-import { formatPct, surebetProfitPct } from '@/components/sb/data'
+import { formatPct } from '@/components/sb/data'
 import { FaqList, faqJsonLd } from '@/components/seo/guide-blocks'
 import { DAILY } from '@/lib/content-i18n/pages'
 import { LOCALES, OG_LOCALE, localePath, makeTranslator, type Locale } from '@/lib/i18n'
@@ -142,11 +142,11 @@ export default async function DailySurebetsPage() {
                     {bet.home.name} – {bet.away.name}
                   </h2>
                   <p className="mt-1 text-[14px] leading-relaxed text-foreground/80">
-                    {tx(bet.market)} {text.at} {books}
+                    {books}
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-4 sm:flex-col sm:items-end sm:gap-1">
-                  <span className="text-[22px] font-extrabold text-success">{formatPct(surebetProfitPct(bet.legs.map((l) => l.odds)))}</span>
+                  <span className="text-[22px] font-extrabold text-success">{formatPct(bet.profitPct)}</span>
                   <span className="inline-flex items-center gap-1.5 text-[13px] text-muted-foreground">
                     <Lock className="size-3.5" aria-hidden="true" />
                     {text.membersOdds}

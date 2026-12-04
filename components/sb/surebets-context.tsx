@@ -1,6 +1,6 @@
 "use client";
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
-import { surebetProfitPct, type BookmakerId, type BookmakerInfo, type Surebet } from "./data";
+import { type BookmakerId, type BookmakerInfo, type Surebet } from "./data";
 
 export type SbSport = { label: string; count: number };
 
@@ -13,6 +13,7 @@ export type SurebetsData = {
 };
 
 type Ctx = SurebetsData & {
+  hasOddsAccess: boolean;
   /** Surebets matching the chosen sport (all when none is chosen). */
   inSport: Surebet[];
   sport: string | null;
@@ -31,7 +32,7 @@ type Ctx = SurebetsData & {
 const SurebetsContext = createContext<Ctx | null>(null);
 
 /** Live surebets from the server, shared by every part of the page. */
-export function SurebetsProvider({ data, children }: { data: SurebetsData; children: ReactNode }) {
+export function SurebetsProvider({ data, children, hasOddsAccess = true }: { data: SurebetsData; children: ReactNode; hasOddsAccess?: boolean }) {
   const [sport, setSport] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [minProfit, setMinProfit] = useState(0);
@@ -39,10 +40,11 @@ export function SurebetsProvider({ data, children }: { data: SurebetsData; child
   const value = useMemo<Ctx>(() => {
     const names = new Map(data.bookmakers.map((b) => [b.id, b.name]));
     const ranked = data.surebets
-      .map((b) => ({ b, pct: surebetProfitPct(b.legs.map((l) => l.odds)) }))
+      .map((b) => ({ b, pct: b.profitPct }))
       .sort((x, y) => y.pct - x.pct);
     return {
       ...data,
+      hasOddsAccess,
       inSport: sport ? data.surebets.filter((b) => b.sport === sport) : data.surebets,
       sport,
       setSport,
@@ -55,7 +57,7 @@ export function SurebetsProvider({ data, children }: { data: SurebetsData; child
       nameOf: (id) => names.get(id) ?? id,
       top: ranked[0] ?? null,
     };
-  }, [data, sport, query, minProfit, sort]);
+  }, [data, hasOddsAccess, sport, query, minProfit, sort]);
   return <SurebetsContext.Provider value={value}>{children}</SurebetsContext.Provider>;
 }
 

@@ -45,7 +45,7 @@ export function LockTile({ bookmaker, className }: { bookmaker?: string; classNa
         </span>
       )}
       <LockBadge className="mt-2 size-7" />
-      <span className="text-[12px] font-medium text-[#55a8ff] underline underline-offset-2">{t('unlockPremium')}</span>
+      <span className="text-[12px] font-medium text-[#55a8ff] underline underline-offset-2">{t('unlock')}</span>
     </Link>
   )
 }
