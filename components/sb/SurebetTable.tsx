@@ -39,7 +39,7 @@ function CardLink({ b }: { b: Surebet }) {
   return (
     <Link
       href={hasOddsAccess ? calcHref(b) : "/konto"}
-      aria-label={hasOddsAccess ? t("sbCalcAria", { home: b.home.name, away: b.away.name }) : t("becomeCustomer")}
+      aria-label={hasOddsAccess ? t("sbCalcAria", { home: b.home.name, away: b.away.name }) : `${t("unlock")} · ${t("sevenFree")}`}
       className="absolute inset-0 z-[1] rounded-[inherit] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary-glow"
     />
   );
@@ -80,9 +80,9 @@ function BetDetails({ b, best }: { b: Surebet; best: boolean }) {
   const { hasOddsAccess } = useSurebets();
   if (!hasOddsAccess) {
     return (
-      <div className="flex min-h-24 flex-col justify-center gap-2 rounded-xl border border-border bg-surface-elevated/50 px-4">
+      <div className="flex min-h-24 flex-col justify-center gap-2 rounded-xl border border-primary/40 bg-surface-elevated/50 px-4 transition-colors group-hover:border-primary">
         <span className="flex items-center gap-2 font-semibold text-foreground"><LockKeyhole className="h-4 w-4 text-primary-glow" aria-hidden="true" /> {t("marketLocked")}</span>
-        <span className="text-sm text-muted-foreground">{t("becomeCustomer")}</span>
+        <span className="flex items-center gap-1.5 text-sm font-semibold text-primary-glow underline underline-offset-2">{t("unlock")} · {t("sevenFree")} <ArrowRight className="h-4 w-4" aria-hidden="true" /></span>
       </div>
     );
   }
@@ -268,7 +268,7 @@ function MobileCard({
         aria-hidden
         className="btn-shine bg-gradient-primary relative mt-2.5 flex h-11 items-center justify-center gap-1.5 overflow-hidden rounded-lg text-[14.5px] font-semibold text-primary-foreground shadow-glow"
       >
-        {hasOddsAccess ? t("sbCalcStake") : t("becomeCustomer")} <ArrowRight className="h-4 w-4" />
+        {hasOddsAccess ? t("sbCalcStake") : `${t("unlock")} · ${t("sevenFree")}`} <ArrowRight className="h-4 w-4" />
       </span>
 
       <CardLink b={b} />
@@ -302,7 +302,7 @@ function DetailsButton({ href, className, short }: { href: string; className?: s
         className,
       )}
     >
-      {hasOddsAccess ? (short ? t("sbCalcShort") : t("sbCalcStake")) : t("unlock")} {hasOddsAccess ? <ArrowRight className="h-4 w-4 transition-transform group-hover/btn:translate-x-0.5" /> : <LockKeyhole className="h-4 w-4" aria-hidden="true" />}
+      {hasOddsAccess ? (short ? t("sbCalcShort") : t("sbCalcStake")) : (short ? t("unlock") : t("sevenFree"))} {hasOddsAccess ? <ArrowRight className="h-4 w-4 transition-transform group-hover/btn:translate-x-0.5" /> : <LockKeyhole className="h-4 w-4" aria-hidden="true" />}
     </Link>
   );
 }

@@ -45,7 +45,7 @@ export function LockTile({ bookmaker, className }: { bookmaker?: string; classNa
         </span>
       )}
       <LockBadge className="mt-2 size-7" />
-      <span className="text-[12px] font-medium text-[#55a8ff] underline underline-offset-2">{t('unlock')}</span>
+      <span className="text-[12px] font-semibold text-[#55a8ff] underline underline-offset-2">{t('unlock')} · {t('sevenFree')}</span>
     </Link>
   )
 }
@@ -60,10 +60,10 @@ export function LockedOdds({ odds, className }: { odds: number; className?: stri
     <Link
       href="/konto"
       className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#55a8ff] underline underline-offset-2"
-      aria-label={t('becomeCustomer')}
+      aria-label={`${t('unlock')} · ${t('sevenFree')}`}
     >
       <LockBadge className="size-6" />
-      {t('unlock')}
+      {t('unlock')} · {t('sevenFree')}
     </Link>
   )
 }

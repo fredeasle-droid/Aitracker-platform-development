@@ -48,7 +48,7 @@ function OddsBox({
     return (
       <Link
         href="/konto"
-        aria-label={`${t('createToSeeOddsFrom')} ${bookmaker}`}
+        aria-label={`${t('unlock')} · ${t('sevenFree')} · ${bookmaker}`}
         className={cn(boxClass, 'transition-colors hover:border-primary')}
       >
         {details}
@@ -263,7 +263,7 @@ function MobileCard({
             className="flex h-[34px] min-w-0 flex-1 items-center justify-center gap-2 rounded-[10px] bg-[linear-gradient(100deg,#1a86ff,#1676f5)] px-3 text-[11.5px] font-semibold text-primary-foreground transition-colors hover:bg-[#2a85ff] active:bg-[#0f63d6]"
           >
             <LockOpen className="size-[13px] shrink-0" aria-hidden="true" />
-            <span className="truncate">{t('createToSeeOdds')}</span>
+            <span className="truncate">{t('unlock')} · {t('sevenFree')}</span>
           </Link>
         )}
         <button
