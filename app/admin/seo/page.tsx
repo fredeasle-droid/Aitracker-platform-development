@@ -6,8 +6,8 @@ import { getOwnerState } from '@/lib/admin'
 import { GUIDES } from '@/lib/guides'
 import { isLocale, LOCALES, type Locale } from '@/lib/i18n'
 import { getSeoDashboard, type SeoKeywordRow, type SeoTotals } from '@/lib/seo/dashboard'
-import { getSearchConsoleConfig } from '@/lib/seo/search-console'
-import { SEO_LOCALES } from '@/lib/seo/sync'
+import { getSearchConsoleConfig, querySearchAnalytics, type SearchConsoleConfig } from '@/lib/seo/search-console'
+import { pageFilter, SEO_LOCALES } from '@/lib/seo/sync'
 import { PUBLIC_PAGES, SITE_URL } from '@/lib/site'
 import { SeoTrendChart } from '@/components/seo/seo-trend-chart'
 import { SyncButton } from '@/components/seo/sync-button'
@@ -24,6 +24,48 @@ const formatNumber = (value: number) => value.toLocaleString('da-DK')
 const formatPosition = (value: number | null) => (value === null ? '–' : value.toFixed(1))
 const formatTime = (iso: string | null) =>
   iso ? new Intl.DateTimeFormat('da-DK', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Copenhagen' }).format(new Date(iso)) : 'Aldrig'
+
+type GooglePage = { url: string; impressions: number; clicks: number }
+
+type GooglePagesResult =
+  | { status: 'ok'; pages: Map<string, GooglePage[]>; limited: boolean }
+  | { status: 'unavailable' }
+
+async function getGooglePages(locale: Locale, config: SearchConsoleConfig | null): Promise<GooglePagesResult> {
+  if (!config) return { status: 'unavailable' }
+
+  const end = new Date()
+  const start = new Date(end.getTime() - 27 * 86_400_000)
+  try {
+    const result = await querySearchAnalytics(config, {
+      startDate: start.toISOString().slice(0, 10),
+      endDate: end.toISOString().slice(0, 10),
+      dimensions: ['query', 'page'],
+      dimensionFilterGroups: pageFilter(locale),
+      rowLimit: 25000,
+    })
+    const pages = new Map<string, GooglePage[]>()
+    for (const row of result.rows) {
+      const [query, url] = row.keys
+      if (!query || !url) continue
+      let parsed: URL
+      try {
+        parsed = new URL(url)
+      } catch {
+        continue
+      }
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') continue
+      const key = query.trim().toLowerCase()
+      const matches = pages.get(key) ?? []
+      matches.push({ url, impressions: row.impressions, clicks: row.clicks })
+      pages.set(key, matches)
+    }
+    for (const matches of pages.values()) matches.sort((a, b) => b.impressions - a.impressions || b.clicks - a.clicks)
+    return { status: 'ok', pages, limited: result.rows.length === 25000 }
+  } catch {
+    return { status: 'unavailable' }
+  }
+}
 
 function Delta({ current, previous, lowerIsBetter = false, format }: { current: number | null; previous: number | null; lowerIsBetter?: boolean; format: (n: number) => string }) {
   if (current === null || previous === null || previous === 0) return <span className="text-sm text-muted-foreground">Ingen sammenligning</span>
@@ -153,8 +195,9 @@ export default async function SeoDashboardPage({ searchParams }: { searchParams:
     )
   }
 
-  const connected = getSearchConsoleConfig() !== null
-  const data = await getSeoDashboard(locale)
+  const config = getSearchConsoleConfig()
+  const connected = config !== null
+  const [data, googlePages] = await Promise.all([getSeoDashboard(locale), getGooglePages(locale, config)])
   const hasData = data.series.length > 0
 
   return (
@@ -207,6 +250,9 @@ export default async function SeoDashboardPage({ searchParams }: { searchParams:
             Søgeord vi følger ({data.keywords.length})
           </h2>
           <p className="text-sm leading-relaxed text-muted-foreground">Position er gennemsnit for de seneste 7 dage. Pilen viser ændring mod ugen før.</p>
+          <p className="text-sm leading-relaxed text-muted-foreground">Google-sider hentes direkte fra Search Console for de seneste 28 dage og kan afvige fra de synkroniserede søgeordstal. Den gemte målside er vist separat.</p>
+          {googlePages.status === 'unavailable' && <p className="text-sm text-destructive">Google-siderne kunne ikke hentes lige nu.</p>}
+          {googlePages.status === 'ok' && googlePages.limited && <p className="text-sm text-muted-foreground">Google returnerede højst 25.000 resultater; listen over sider kan være ufuldstændig.</p>}
         </div>
 
         <form action={addKeyword} className="flex flex-col gap-2 sm:flex-row">
@@ -232,10 +278,23 @@ export default async function SeoDashboardPage({ searchParams }: { searchParams:
               </span>
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="truncate font-semibold text-foreground">{row.keyword}</span>
-                <span className="truncate text-sm text-muted-foreground">
-                  {row.targetPath} · {formatNumber(row.clicks)} klik · {formatNumber(row.impressions)} visn.
+                <span className="text-sm text-muted-foreground">
+                  {formatNumber(row.clicks)} klik · {formatNumber(row.impressions)} visn.
                   {row.bestPosition !== null && ` · bedst ${row.bestPosition.toFixed(1)}`}
                 </span>
+                {row.targetPath && <span className="break-all text-sm text-muted-foreground">Gemt målside: {row.targetPath}</span>}
+                {googlePages.status === 'ok' && (googlePages.pages.get(row.keyword.trim().toLowerCase())?.length ? (
+                  <ul className="flex flex-col gap-1 text-sm">
+                    {googlePages.pages.get(row.keyword.trim().toLowerCase())?.map((page) => (
+                      <li key={page.url} className="break-all text-muted-foreground">
+                        Google-side: <a href={page.url} target="_blank" rel="noopener noreferrer" className="text-primary-glow underline underline-offset-2">{page.url}</a>
+                        {' '}· {formatNumber(page.clicks)} klik · {formatNumber(page.impressions)} visn.
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <span className="text-sm text-muted-foreground">Ingen Google-side rapporteret for dette søgeord i perioden.</span>
+                ))}
               </div>
               <PositionChange row={row} />
               <form action={deleteKeyword}>
