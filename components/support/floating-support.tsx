@@ -1,6 +1,6 @@
 'use client'
 
-import { Headphones, Mic, X } from 'lucide-react'
+import { Headphones, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { SupportChat, useSupportChat } from '@/components/home/SupportChat'
 import { CallButton, CallPanel, useSupportCall } from '@/components/home/VoiceCall'
@@ -41,7 +41,7 @@ export function FloatingSupport() {
         aria-controls={open ? 'floating-support-panel' : undefined}
         className="btn-glow fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-50 flex size-14 items-center justify-center rounded-full shadow-xl transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring lg:bottom-6 lg:right-6"
       >
-        {open ? <X className="size-6" aria-hidden="true" /> : <Mic className="size-6" aria-hidden="true" />}
+        {open ? <X className="size-6" aria-hidden="true" /> : <Headphones className="size-6" aria-hidden="true" />}
       </button>
 
       {open && (
