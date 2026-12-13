@@ -43,6 +43,7 @@ export function GET(request: Request) {
   };
   const toB64 = (buffer) => { const bytes = new Uint8Array(buffer); let text = ''; for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(text); };
   const open = () => { if (!popup || popup.closed) popup = window.open(BRIDGE, 'bettracker-bridge', 'width=460,height=360'); };
+  const status = (text, ok) => { open(); if (popup && !popup.closed) popup.postMessage({ type: 'bettracker-status', text, ok }, new URL(BRIDGE).origin); };
   const send = () => {
     scanCatalog();
     if (!pending.length && !pendingCatalog.length) return;
@@ -97,7 +98,7 @@ export function GET(request: Request) {
       socket.addEventListener('open', () => socket.send(message));
       socket.addEventListener('message', (event) => { received++; collect(event.data); });
       socket.addEventListener('error', () => console.warn('[BetTracker] filter', id, 'fejlede'));
-      setTimeout(() => { console.log('[BetTracker] filter', id, received, 'beskeder'); socket.close(); }, EXTRA_LISTEN_MS);
+      setTimeout(() => { console.log('[BetTracker] filter', id, received, 'beskeder'); status('Filter ' + id + ': ' + received + ' beskeder', received > 0); socket.close(); }, EXTRA_LISTEN_MS);
     });
   };
   const captureTemplate = (data, url, protocols) => {

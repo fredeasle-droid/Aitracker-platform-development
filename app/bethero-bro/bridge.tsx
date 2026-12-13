@@ -14,7 +14,11 @@ export function Bridge() {
 
     async function onMessage(event: MessageEvent) {
       if (!/^https:\/\/(www\.)?betherosports\.com$/.test(event.origin)) return
-      const data = event.data as { type?: string; token?: unknown; messages?: unknown; catalog?: unknown }
+      const data = event.data as { type?: string; token?: unknown; messages?: unknown; catalog?: unknown; text?: unknown; ok?: unknown }
+      if (data?.type === 'bettracker-status' && typeof data.text === 'string') {
+        log(data.text, data.ok !== false)
+        return
+      }
       if (data?.type !== 'bettracker' || !Array.isArray(data.messages)) return
       try {
         const response = await fetch('/api/ingest/bethero', {
