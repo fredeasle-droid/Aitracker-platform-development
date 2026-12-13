@@ -1,5 +1,8 @@
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import { getBetHeroMessages, getBetHeroSnapshot } from '@/lib/bethero-ingest'
+import { BOOKMAKER_COUNTRY_SETS } from '@/lib/bookmaker-countries'
+import { bookmakerKey } from '@/lib/local-bookmakers'
 import { AutoRefresh } from './auto-refresh'
 
 export const dynamic = 'force-dynamic'
@@ -44,8 +47,24 @@ const formatOdds = (value?: number) => (typeof value === 'number' ? value.toFixe
 const formatKickoff = (start?: number) =>
   start ? new Date(start * 1000).toLocaleString('da-DK', { timeZone: 'Europe/Copenhagen', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-'
 
-export default async function BetHeroLivePage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  const { q } = await searchParams
+const COUNTRY_ID_SETS = BOOKMAKER_COUNTRY_SETS.map((country) => ({ ...country, idSet: new Set(country.ids) }))
+
+const legMatches = (books: Book[] | undefined, ids: Set<string>) =>
+  (books ?? []).some((book) => book.name && ids.has(bookmakerKey(book.name)))
+
+const rowMatchesCountry = (row: Row, ids: Set<string>) => legMatches(row.books_1, ids) && legMatches(row.books_2, ids)
+
+const liveHref = (land?: string, q?: string) => {
+  const params = new URLSearchParams()
+  if (land) params.set('land', land)
+  if (q) params.set('q', q)
+  const query = params.toString()
+  return query ? `/bethero-live?${query}` : '/bethero-live'
+}
+
+export default async function BetHeroLivePage({ searchParams }: { searchParams: Promise<{ q?: string; land?: string }> }) {
+  const { q, land } = await searchParams
+  const activeCountry = COUNTRY_ID_SETS.find((country) => country.code === land)
   const [messages, snapshot] = await Promise.all([getBetHeroMessages(), getBetHeroSnapshot()])
 
   const collected: Row[] = []
@@ -54,15 +73,21 @@ export default async function BetHeroLivePage({ searchParams }: { searchParams: 
   for (const row of collected) unique.set(row._id ?? `${row.parent_id ?? row.event}|${row.market_1}|${row.bet_name_1}`, row)
   const all = [...unique.values()].sort((a, b) => Number(b.profit ?? 0) - Number(a.profit ?? 0))
 
+  const countryCounts = COUNTRY_ID_SETS.map((country) => ({
+    ...country,
+    count: all.filter((row) => rowMatchesCountry(row, country.idSet)).length,
+  }))
+  const countryRows = activeCountry ? all.filter((row) => rowMatchesCountry(row, activeCountry.idSet)) : all
+
   const needle = q?.trim().toLowerCase()
   const rows = needle
-    ? all.filter((row) =>
+    ? countryRows.filter((row) =>
         [row.event, row.league, row.sport, row.country_name, row.country, row.market_1, bookNames(row.books_1), bookNames(row.books_2)]
           .join(' ')
           .toLowerCase()
           .includes(needle),
       )
-    : all
+    : countryRows
 
   return (
     <main className="mx-auto flex max-w-[1600px] flex-col gap-4 p-4 md:p-6">
@@ -71,11 +96,15 @@ export default async function BetHeroLivePage({ searchParams }: { searchParams: 
         <div className="flex flex-col gap-1">
           <h1 className="text-balance text-2xl font-semibold text-foreground">Bet Hero live</h1>
           <p className="text-sm text-muted-foreground">
-            Alle gemte rækker, uden landefilter, uden bookmakerliste og uden sammenlægning. Viser {rows.length} af {all.length}.
+            {activeCountry
+              ? `${activeCountry.name}: begge ben hos bookmakere på landets liste. `
+              : 'Alle gemte rækker, uden landefilter og uden sammenlægning. '}
+            Viser {rows.length} af {all.length}.
             {snapshot ? ` Sidst opdateret ${snapshot.updatedAt.toLocaleTimeString('da-DK', { timeZone: 'Europe/Copenhagen' })}.` : ' Ingen data gemt endnu.'}
           </p>
         </div>
         <form className="flex gap-2" action="/bethero-live">
+          {activeCountry && <input type="hidden" name="land" value={activeCountry.code} />}
           <label className="sr-only" htmlFor="q">
             Søg
           </label>
@@ -91,6 +120,24 @@ export default async function BetHeroLivePage({ searchParams }: { searchParams: 
           </button>
         </form>
       </header>
+
+      <nav aria-label="Land" className="flex flex-wrap gap-2">
+        {[{ code: undefined, name: 'Alle', count: all.length }, ...countryCounts].map((country) => {
+          const active = country.code === activeCountry?.code
+          return (
+            <Link
+              key={country.code ?? 'alle'}
+              href={liveHref(country.code, q)}
+              aria-current={active ? 'page' : undefined}
+              className={`rounded-md border px-3 py-1.5 text-sm ${
+                active ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-foreground'
+              }`}
+            >
+              {country.name} ({country.count})
+            </Link>
+          )
+        })}
+      </nav>
 
       <div className="overflow-x-auto rounded-lg border border-border">
         <table className="w-full min-w-[1100px] text-left text-sm">
