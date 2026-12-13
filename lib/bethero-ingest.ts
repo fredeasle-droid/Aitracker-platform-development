@@ -99,9 +99,9 @@ type StoredRow = {
 }
 
 const ROW_TTL_MS = 3 * 60 * 60_000
-// Bet Hero keeps re-sending rows that still exist (each one is fresh for about a minute),
-// so a row that has not been refreshed for this long has vanished from Bet Hero.
-const STALE_AFTER_FRESH_MS = 10 * 60_000
+// Bet Hero only re-sends a row when it changes, so unchanged rows keep an old fresh_until while still being live.
+// Real removals arrive as `gone` messages, kickoff or the TTL, so this is only a safety net for a stopped scanner.
+const STALE_AFTER_FRESH_MS = 60 * 60_000
 
 function freshUntilMs(row: StoredRow) {
   const value = Number(row.fresh_until)
