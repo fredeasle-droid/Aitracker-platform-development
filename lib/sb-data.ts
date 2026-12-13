@@ -5,6 +5,7 @@ import { FILTER_BOOKMAKERS } from '@/lib/bookmaker-filter'
 import { MAX_COUNTRY_OPPORTUNITIES } from '@/lib/limits'
 import { displaySport } from '@/lib/scrapers/types'
 import { LOCAL_BOOKMAKERS, LOCAL_IDS, bookmakerKey } from '@/lib/local-bookmakers'
+import { BOOKMAKER_COUNTRY_SETS, COUNTRY_BOOKMAKER_NAMES } from '@/lib/bookmaker-countries'
 import { surebetProfitPct, type BookmakerCategory, type BookmakerInfo, type LegAlternative, type Surebet } from '@/components/sb/data'
 
 export type SbSport = { label: string; count: number }
@@ -174,6 +175,9 @@ export async function getSbData(hasOddsAccess = false): Promise<SbData> {
       const key = bookmakerKey(raw)
       if (key && !names.has(key)) names.set(key, raw)
     }
+  }
+  for (const { ids } of BOOKMAKER_COUNTRY_SETS) {
+    for (const id of ids) if (!names.has(id)) names.set(id, COUNTRY_BOOKMAKER_NAMES[id] ?? id)
   }
   const bookmakers = [...names.entries()]
     .map(([id, name]) => ({ id, name, category: categoryOf(id) }))
