@@ -14,7 +14,7 @@ const socketUrl = (rows: number) =>
 
 export type BetHeroFetchOptions = { filterId?: string; rows?: number; waitMs?: number }
 
-const PREVIEW_COUNTRY_FILTERS = { se: 'xaRF3JYn', dk: 'KigpDKRV', de: 'HzrkIILe', es: 'w5oJDnq7', fi: 'JXI30yZV' }
+const PREVIEW_COUNTRY_FILTERS = { se: 'xaRF3JYn', dk: 'KigpDKRV', de: 'HzrkIILe', es: 'w5oJDnq7', fi: 'JXI30yZV', it: 'Rw1kStih', fr: 'MfarXJWW' }
 
 /** BETHERO_COUNTRY_FILTERS is a JSON map of country code to the id of a saved Bet Hero filter, e.g. {"dk":"zOUILG38","se":"abc123"}. */
 export function getCountryFilters(): Record<string, string> {
