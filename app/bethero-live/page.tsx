@@ -55,20 +55,45 @@ const LICENCE_ALIASES: Record<string, string[]> = {
   FI: ['fi', 'finland', 'suomi'],
 }
 
-const COUNTRY_ID_SETS = BOOKMAKER_COUNTRY_SETS.map((country) => ({
-  ...country,
+type CountryFilter = { code: string; name: string; idSet: Set<string>; licences: Set<string> }
+
+const LIST_COUNTRIES: CountryFilter[] = BOOKMAKER_COUNTRY_SETS.map((country) => ({
+  code: country.code,
+  name: country.name,
   idSet: new Set(country.ids),
   licences: new Set([country.code.toLowerCase(), ...(LICENCE_ALIASES[country.code.toUpperCase()] ?? [])]),
 }))
-type CountryFilter = (typeof COUNTRY_ID_SETS)[number]
+const LIST_CODES = new Set(LIST_COUNTRIES.map((country) => country.code))
 
 /** "Betano (PT)" is the Portuguese licence; it must not count as Betano in Denmark. */
 const licenceSuffix = (name: string) => name.match(/\(([^)]*)\)\s*$/)?.[1].trim().toLowerCase()
 
+const regionNames = new Intl.DisplayNames(['da'], { type: 'region' })
+const countryName = (code: string) => {
+  try {
+    return regionNames.of(code === 'uk' ? 'GB' : code.toUpperCase()) ?? code.toUpperCase()
+  } catch {
+    return code.toUpperCase()
+  }
+}
+
+/** Countries without a bookmaker list are taken from the licence BetHero writes after the name, e.g. "Superbet (RO)". */
+function licenceCountries(rows: Row[]): CountryFilter[] {
+  const codes = new Set<string>()
+  for (const row of rows) {
+    for (const book of [...(row.books_1 ?? []), ...(row.books_2 ?? [])]) {
+      const licence = book.name ? licenceSuffix(book.name) : undefined
+      if (licence && /^[a-z]{2}$/.test(licence) && !LIST_CODES.has(licence)) codes.add(licence)
+    }
+  }
+  return [...codes].map((code) => ({ code, name: countryName(code), idSet: new Set<string>(), licences: new Set([code]) }))
+}
+
 const bookMatchesCountry = (book: Book, country: CountryFilter) => {
-  if (!book.name || !country.idSet.has(bookmakerKey(book.name))) return false
+  if (!book.name) return false
   const licence = licenceSuffix(book.name)
-  return !licence || country.licences.has(licence)
+  if (licence) return country.licences.has(licence)
+  return country.idSet.has(bookmakerKey(book.name))
 }
 
 const booksForCountry = (books: Book[] | undefined, country?: CountryFilter) =>
@@ -87,7 +112,6 @@ const liveHref = (land?: string, q?: string) => {
 
 export default async function BetHeroLivePage({ searchParams }: { searchParams: Promise<{ q?: string; land?: string }> }) {
   const { q, land } = await searchParams
-  const activeCountry = COUNTRY_ID_SETS.find((country) => country.code === land)
   const [messages, snapshot] = await Promise.all([getBetHeroMessages(), getBetHeroSnapshot()])
 
   const collected: Row[] = []
@@ -96,10 +120,14 @@ export default async function BetHeroLivePage({ searchParams }: { searchParams: 
   for (const row of collected) unique.set(row._id ?? `${row.parent_id ?? row.event}|${row.market_1}|${row.bet_name_1}`, row)
   const all = [...unique.values()].sort((a, b) => Number(b.profit ?? 0) - Number(a.profit ?? 0))
 
-  const countryCounts = COUNTRY_ID_SETS.map((country) => ({
-    ...country,
-    count: all.filter((row) => rowMatchesCountry(row, country)).length,
-  }))
+  const withCount = (country: CountryFilter) => ({ ...country, count: all.filter((row) => rowMatchesCountry(row, country)).length })
+  const countryCounts = [
+    ...LIST_COUNTRIES.map(withCount),
+    ...licenceCountries(all)
+      .map(withCount)
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'da')),
+  ]
+  const activeCountry = countryCounts.find((country) => country.code === land)
   const countryRows = activeCountry ? all.filter((row) => rowMatchesCountry(row, activeCountry)) : all
 
   const needle = q?.trim().toLowerCase()
