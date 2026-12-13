@@ -5,18 +5,32 @@ import { decode as decodeMsgpack, encode as encodeMsgpack } from '@msgpack/msgpa
 export const BETHERO_SOURCE = 'bethero'
 
 const MAX_FEED_ROWS = 1500
-const SOCKET_URL =
-  `wss://ws-prematch.betherosports.com/ws/surebets?format=msgpack&compress=zstd&pin=1&formulas=2&view=1&sort=profit-desc&rows=${MAX_FEED_ROWS}&touch=1`
+const COUNTRY_ROWS = 20
 const SOCKET_HEADERS = { Origin: 'https://betherosports.com', 'User-Agent': 'Mozilla/5.0' }
 const SETTLE_AFTER_ROWS_MS = 1500
 
-function subscribeMessage() {
+const socketUrl = (rows: number) =>
+  `wss://ws-prematch.betherosports.com/ws/surebets?format=msgpack&compress=zstd&pin=1&formulas=2&view=1&sort=profit-desc&rows=${rows}&touch=1`
+
+export type BetHeroFetchOptions = { filterId?: string; rows?: number; waitMs?: number }
+
+/** BETHERO_COUNTRY_FILTERS is a JSON map of country code to the id of a saved Bet Hero filter, e.g. {"dk":"zOUILG38","se":"abc123"}. */
+export function getCountryFilters(): Record<string, string> {
+  try {
+    const parsed = JSON.parse(process.env.BETHERO_COUNTRY_FILTERS ?? '{}')
+    return Object.fromEntries(Object.entries(parsed).filter(([, id]) => typeof id === 'string' && id)) as Record<string, string>
+  } catch {
+    return {}
+  }
+}
+
+function subscribeMessage(filterId: string | undefined, rows: number) {
   return encodeMsgpack({
-    filters: [],
+    filters: filterId ? [filterId] : [],
     ping: Date.now(),
     view: {
       sort: 'profit-desc',
-      rows: MAX_FEED_ROWS,
+      rows,
       search: null,
       exhaustive: true,
       group: null,
@@ -67,10 +81,11 @@ export function describeBetHeroMessages(messages: unknown[]) {
   return `Bet Hero sendte ${messages.length} beskeder: ${shapes.join(' | ')}`.slice(0, 400)
 }
 
-export function fetchBetHeroMessages(cookie: string, waitMs = 8000) {
+export function fetchBetHeroMessages(cookie: string, options: BetHeroFetchOptions = {}) {
+  const { filterId, rows = MAX_FEED_ROWS, waitMs = 8000 } = options
   return new Promise<unknown[]>((resolve, reject) => {
     const messages: unknown[] = []
-    const socket = new WebSocket(SOCKET_URL, { headers: { ...SOCKET_HEADERS, Cookie: cookie }, handshakeTimeout: 10_000 })
+    const socket = new WebSocket(socketUrl(rows), { headers: { ...SOCKET_HEADERS, Cookie: cookie }, handshakeTimeout: 10_000 })
     let settleTimer: ReturnType<typeof setTimeout> | undefined
     let done = false
 
@@ -92,7 +107,7 @@ export function fetchBetHeroMessages(cookie: string, waitMs = 8000) {
       if (response.statusCode === 401 || response.statusCode === 403) finish(new BetHeroSessionError('Bet Hero-sessionen er udløbet'))
       else finish(new Error(`Bet Hero svarede ${response.statusCode}`))
     })
-    socket.on('open', () => socket.send(subscribeMessage()))
+    socket.on('open', () => socket.send(subscribeMessage(filterId, rows)))
     socket.on('error', (error) => finish(error))
     socket.on('close', () => finish())
     socket.on('message', (data, isBinary) => {
@@ -116,4 +131,16 @@ export function fetchBetHeroMessages(cookie: string, waitMs = 8000) {
       }
     })
   })
+}
+
+/** With BETHERO_COUNTRY_FILTERS set, fetches the top rows of every country filter; otherwise the plain unfiltered feed. */
+export async function fetchBetHeroAllMessages(cookie: string) {
+  const filters = Object.values(getCountryFilters())
+  if (filters.length === 0) return fetchBetHeroMessages(cookie)
+  const results: unknown[][] = []
+  for (let i = 0; i < filters.length; i += 4) {
+    const batch = filters.slice(i, i + 4)
+    results.push(...(await Promise.all(batch.map((filterId) => fetchBetHeroMessages(cookie, { filterId, rows: COUNTRY_ROWS })))))
+  }
+  return results.flat()
 }
