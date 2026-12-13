@@ -113,8 +113,7 @@ function isStaleRow(row: StoredRow, now: number) {
   const freshUntil = freshUntilMs(row)
   return freshUntil !== null && now - freshUntil > STALE_AFTER_FRESH_MS
 }
-const MAX_STORED_ROWS = 1500
-const FULL_LIST_MIN_ROWS = 25
+const MAX_STORED_ROWS = 4000
 
 const rowKey = (row: StoredRow) => row._id ?? `${row.parent_id ?? row.event}|${row.market_1}|${row.bet_name_1}`
 
@@ -150,17 +149,10 @@ export async function saveBetHeroMessages(messages: unknown[]) {
   const state = new Map<string, StoredRow>()
   for (const message of previous) applyMessage(state, message, existing?.updatedAt.getTime() ?? now)
   const before = state.size
-  const touched = new Set<string>()
-  for (const message of messages) applyMessage(state, message, now, touched)
+  for (const message of messages) applyMessage(state, message, now)
 
-  // The feed is sorted by profit, so a full list (many rows in one batch) must contain every
-  // stored row at or above its lowest profit. Anything missing from it is gone from Bet Hero,
-  // even when no `gone` message arrived.
-  if (touched.size >= FULL_LIST_MIN_ROWS) {
-    const lowest = Math.min(...[...touched].map((key) => Number(state.get(key)?.profit ?? Infinity)))
-    for (const [key, row] of state) if (!touched.has(key) && Number(row.profit ?? 0) >= lowest) state.delete(key)
-  }
-
+  // Each country is a separate Bet Hero filter, so one batch never lists every stored row.
+  // Rows are removed by `gone` messages, kickoff, staleness and the TTL below, never by absence from a batch.
   for (const [key, row] of state) {
     const kickedOff = !row.start || row.start * 1000 < now
     if (row.live || kickedOff || isStaleRow(row, now) || now - (row.seenAt ?? now) > ROW_TTL_MS) state.delete(key)
