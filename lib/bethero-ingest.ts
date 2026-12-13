@@ -98,8 +98,6 @@ type StoredRow = {
   fresh_until?: number
 }
 
-const STALE_AFTER_MS = 5 * 60 * 1000
-
 const rowKey = (row: StoredRow) => row._id ?? `${row.parent_id ?? row.event}|${row.market_1}|${row.bet_name_1}`
 
 // Bet Hero only sends a row when it changes and announces removals in `gone`,
@@ -136,13 +134,11 @@ export async function saveBetHeroMessages(messages: unknown[]) {
   const before = state.size
   for (const message of messages) applyMessage(state, message, now)
 
-  // The userscript only listens to each filter for a few seconds per page reload (every minute),
-  // so `gone` messages sent in between are missed. Every reload resends each filter's full list,
-  // which refreshes `seenAt` on live rows; a row not resent for STALE_AFTER_MS has disappeared.
+  // Each country is a separate Bet Hero filter, so one batch never lists every stored row.
+  // Rows are removed by `gone` messages, kickoff or live start, never by age or absence from a batch.
   for (const [key, row] of state) {
     const kickedOff = !row.start || row.start * 1000 < now
-    const stale = now - (row.seenAt ?? now) > STALE_AFTER_MS
-    if (row.live || kickedOff || stale) state.delete(key)
+    if (row.live || kickedOff) state.delete(key)
   }
 
   const rows = [...state.values()].sort((a, b) => Number(b.profit ?? 0) - Number(a.profit ?? 0))
