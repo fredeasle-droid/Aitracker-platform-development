@@ -10,6 +10,8 @@ type Ctx = {
   isOn: (id: BookmakerId) => boolean;
   toggle: (id: BookmakerId) => void;
   toggleMany: (ids: readonly BookmakerId[]) => void;
+  /** Switch on exactly these bookmakers and switch everything else off. */
+  setOnly: (ids: readonly BookmakerId[]) => void;
   selectAll: () => void;
   clear: () => void;
   allOn: boolean;
@@ -54,6 +56,7 @@ export function BookmakerFilterProvider({ children }: { children: ReactNode }) {
           const groupAllOn = ids.every((id) => !cur.includes(id));
           return groupAllOn ? [...new Set([...cur, ...ids])] : cur.filter((id) => !ids.includes(id));
         }),
+      setOnly: (ids) => setOff(all.filter((id) => !ids.includes(id))),
       selectAll: () => setOff([]),
       clear: () => setOff(all),
       allOn: selected.length === all.length,
