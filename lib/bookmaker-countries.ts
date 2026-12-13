@@ -661,4 +661,9 @@ export const BOOKMAKER_COUNTRY_SETS: { code: string; name: string; ids: string[]
     name: 'Østrig',
     ids: ['bwin', 'gamebookers', 'merkurbets', 'tipico'],
   },
+  {
+    code: 'sk',
+    name: 'Slovakiet',
+    ids: ['fortuna', 'tipsport'],
+  },
 ]
