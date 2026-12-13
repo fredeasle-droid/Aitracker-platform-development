@@ -1,0 +1,144 @@
+import type { Metadata } from 'next'
+import { getBetHeroMessages, getBetHeroSnapshot } from '@/lib/bethero-ingest'
+import { AutoRefresh } from './auto-refresh'
+
+export const dynamic = 'force-dynamic'
+export const metadata: Metadata = { title: 'Bet Hero live', robots: { index: false, follow: false } }
+
+type Book = { name?: string }
+type Row = {
+  event?: string
+  league?: string
+  sport?: string
+  country?: string
+  country_name?: string
+  start?: number
+  profit?: number
+  market_1?: string
+  bet_name_1?: string
+  bet_name_2?: string
+  bet_name_short_1?: string
+  bet_name_short_2?: string
+  adjusted_odds_1?: number
+  adjusted_odds_2?: number
+  odds_1?: number
+  odds_2?: number
+  books_1?: Book[]
+  books_2?: Book[]
+  _id?: string
+  parent_id?: string
+}
+
+function collectRows(value: unknown, rows: Row[]) {
+  if (Array.isArray(value)) {
+    for (const item of value) collectRows(item, rows)
+  } else if (value && typeof value === 'object') {
+    const candidate = value as Row
+    if (typeof candidate.event === 'string' && candidate.books_1) rows.push(candidate)
+    else for (const inner of Object.values(value)) collectRows(inner, rows)
+  }
+}
+
+const bookNames = (books?: Book[]) => [...new Set((books ?? []).map((book) => book.name?.trim()).filter(Boolean))].join(', ')
+const formatOdds = (value?: number) => (typeof value === 'number' ? value.toFixed(2) : '-')
+const formatKickoff = (start?: number) =>
+  start ? new Date(start * 1000).toLocaleString('da-DK', { timeZone: 'Europe/Copenhagen', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-'
+
+export default async function BetHeroLivePage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+  const { q } = await searchParams
+  const [messages, snapshot] = await Promise.all([getBetHeroMessages(), getBetHeroSnapshot()])
+
+  const collected: Row[] = []
+  collectRows(messages, collected)
+  const unique = new Map<string, Row>()
+  for (const row of collected) unique.set(row._id ?? `${row.parent_id ?? row.event}|${row.market_1}|${row.bet_name_1}`, row)
+  const all = [...unique.values()].sort((a, b) => Number(b.profit ?? 0) - Number(a.profit ?? 0))
+
+  const needle = q?.trim().toLowerCase()
+  const rows = needle
+    ? all.filter((row) =>
+        [row.event, row.league, row.sport, row.country_name, row.country, row.market_1, bookNames(row.books_1), bookNames(row.books_2)]
+          .join(' ')
+          .toLowerCase()
+          .includes(needle),
+      )
+    : all
+
+  return (
+    <main className="mx-auto flex max-w-[1600px] flex-col gap-4 p-4 md:p-6">
+      <AutoRefresh seconds={30} />
+      <header className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-balance text-2xl font-semibold text-foreground">Bet Hero live</h1>
+          <p className="text-sm text-muted-foreground">
+            Alle gemte rækker, uden landefilter, uden bookmakerliste og uden sammenlægning. Viser {rows.length} af {all.length}.
+            {snapshot ? ` Sidst opdateret ${snapshot.updatedAt.toLocaleTimeString('da-DK', { timeZone: 'Europe/Copenhagen' })}.` : ' Ingen data gemt endnu.'}
+          </p>
+        </div>
+        <form className="flex gap-2" action="/bethero-live">
+          <label className="sr-only" htmlFor="q">
+            Søg
+          </label>
+          <input
+            id="q"
+            name="q"
+            defaultValue={q ?? ''}
+            placeholder="Søg hold, liga, marked eller bookmaker"
+            className="h-9 w-full min-w-64 rounded-md border border-input bg-background px-3 text-sm text-foreground"
+          />
+          <button type="submit" className="h-9 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground">
+            Søg
+          </button>
+        </form>
+      </header>
+
+      <div className="overflow-x-auto rounded-lg border border-border">
+        <table className="w-full min-w-[1100px] text-left text-sm">
+          <thead className="bg-muted text-xs uppercase text-muted-foreground">
+            <tr>
+              <th className="px-3 py-2">Profit</th>
+              <th className="px-3 py-2">Start</th>
+              <th className="px-3 py-2">Kamp</th>
+              <th className="px-3 py-2">Liga</th>
+              <th className="px-3 py-2">Marked</th>
+              <th className="px-3 py-2">Ben 1</th>
+              <th className="px-3 py-2">Ben 2</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, index) => (
+              <tr key={row._id ?? `${row.event}-${index}`} className="border-t border-border align-top">
+                <td className="px-3 py-2 font-medium text-foreground">{Number(row.profit ?? 0).toFixed(2)}%</td>
+                <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{formatKickoff(row.start)}</td>
+                <td className="px-3 py-2 text-foreground">{row.event}</td>
+                <td className="px-3 py-2 text-muted-foreground">
+                  {[row.sport, row.country_name ?? row.country, row.league].filter(Boolean).join(' / ')}
+                </td>
+                <td className="px-3 py-2 text-muted-foreground">{row.market_1}</td>
+                <td className="px-3 py-2">
+                  <div className="text-foreground">
+                    {row.bet_name_short_1 ?? row.bet_name_1} @ {formatOdds(row.adjusted_odds_1 ?? row.odds_1)}
+                  </div>
+                  <div className="text-xs text-muted-foreground">{bookNames(row.books_1)}</div>
+                </td>
+                <td className="px-3 py-2">
+                  <div className="text-foreground">
+                    {row.bet_name_short_2 ?? row.bet_name_2} @ {formatOdds(row.adjusted_odds_2 ?? row.odds_2)}
+                  </div>
+                  <div className="text-xs text-muted-foreground">{bookNames(row.books_2)}</div>
+                </td>
+              </tr>
+            ))}
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={7} className="px-3 py-8 text-center text-muted-foreground">
+                  Ingen rækker.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </main>
+  )
+}
