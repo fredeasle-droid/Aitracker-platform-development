@@ -57,6 +57,9 @@ const LICENCE_ALIASES: Record<string, string[]> = {
   it: ['italy', 'italia', 'italien'],
   fr: ['france', 'frankrig'],
   tr: ['turkey', 'turkiye', 'türkiye', 'tyrkiet'],
+  hu: ['hungary', 'magyarorszag', 'ungarn'],
+  pt: ['portugal'],
+  nl: ['netherlands', 'nederland', 'holland'],
   gb: ['uk', 'england'],
 }
 
