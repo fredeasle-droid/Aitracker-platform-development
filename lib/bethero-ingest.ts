@@ -98,23 +98,6 @@ type StoredRow = {
   fresh_until?: number
 }
 
-const ROW_TTL_MS = 3 * 60 * 60_000
-// Bet Hero only re-sends a row when it changes, so unchanged rows keep an old fresh_until while still being live.
-// Real removals arrive as `gone` messages, kickoff or the TTL, so this is only a safety net for a stopped scanner.
-const STALE_AFTER_FRESH_MS = 60 * 60_000
-
-function freshUntilMs(row: StoredRow) {
-  const value = Number(row.fresh_until)
-  if (!Number.isFinite(value) || value <= 0) return null
-  return value > 1e12 ? value : value * 1000
-}
-
-function isStaleRow(row: StoredRow, now: number) {
-  const freshUntil = freshUntilMs(row)
-  return freshUntil !== null && now - freshUntil > STALE_AFTER_FRESH_MS
-}
-const MAX_STORED_ROWS = 20000
-
 const rowKey = (row: StoredRow) => row._id ?? `${row.parent_id ?? row.event}|${row.market_1}|${row.bet_name_1}`
 
 // Bet Hero only sends a row when it changes and announces removals in `gone`,
@@ -152,13 +135,13 @@ export async function saveBetHeroMessages(messages: unknown[]) {
   for (const message of messages) applyMessage(state, message, now)
 
   // Each country is a separate Bet Hero filter, so one batch never lists every stored row.
-  // Rows are removed by `gone` messages, kickoff, staleness and the TTL below, never by absence from a batch.
+  // Rows are removed by `gone` messages, kickoff or live start, never by age or absence from a batch.
   for (const [key, row] of state) {
     const kickedOff = !row.start || row.start * 1000 < now
-    if (row.live || kickedOff || isStaleRow(row, now) || now - (row.seenAt ?? now) > ROW_TTL_MS) state.delete(key)
+    if (row.live || kickedOff) state.delete(key)
   }
 
-  const rows = [...state.values()].sort((a, b) => Number(b.profit ?? 0) - Number(a.profit ?? 0)).slice(0, MAX_STORED_ROWS)
+  const rows = [...state.values()].sort((a, b) => Number(b.profit ?? 0) - Number(a.profit ?? 0))
   const lastTotal = [...messages].reverse().find((message) => message && typeof message === 'object' && !Array.isArray(message) && 'total' in message)
   const stored: unknown[] = lastTotal ? [rows, lastTotal] : [rows]
   const top = rows[0] ? `, højeste ${Number(rows[0].profit).toFixed(1)}%` : ''
@@ -181,9 +164,7 @@ export async function getBetHeroMessages() {
   const [row] = await db.select({ payload: sourceSnapshots.payload }).from(sourceSnapshots).where(eq(sourceSnapshots.source, BETHERO_SNAPSHOT_SOURCE)).limit(1)
   if (!row) return []
   try {
-    const messages = JSON.parse(row.payload) as unknown[]
-    const now = Date.now()
-    return messages.map((message, index) => (index === 0 && Array.isArray(message) ? (message as StoredRow[]).filter((item) => !isStaleRow(item, now)) : message))
+    return JSON.parse(row.payload) as unknown[]
   } catch {
     return []
   }
