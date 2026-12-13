@@ -5,7 +5,7 @@ import { decode as decodeMsgpack, encode as encodeMsgpack } from '@msgpack/msgpa
 export const BETHERO_SOURCE = 'bethero'
 
 const MAX_FEED_ROWS = 1500
-const COUNTRY_ROWS = 20
+export const COUNTRY_ROWS = 20
 const SOCKET_HEADERS = { Origin: 'https://betherosports.com', 'User-Agent': 'Mozilla/5.0' }
 const SETTLE_AFTER_ROWS_MS = 1500
 
