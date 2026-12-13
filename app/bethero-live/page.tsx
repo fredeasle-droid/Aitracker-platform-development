@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { getBetHeroMessages, getBetHeroSnapshot } from '@/lib/bethero-ingest'
 import { BOOKMAKER_COUNTRY_SETS } from '@/lib/bookmaker-countries'
+import { LOCALES } from '@/lib/i18n'
 import { bookmakerKey } from '@/lib/local-bookmakers'
 import { AutoRefresh } from './auto-refresh'
 
@@ -48,46 +49,32 @@ const formatKickoff = (start?: number) =>
   start ? new Date(start * 1000).toLocaleString('da-DK', { timeZone: 'Europe/Copenhagen', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-'
 
 const LICENCE_ALIASES: Record<string, string[]> = {
-  DK: ['dk', 'denmark', 'danmark'],
-  SE: ['se', 'sweden', 'sverige'],
-  DE: ['de', 'germany', 'deutschland', 'tyskland'],
-  ES: ['es', 'spain', 'espana', 'españa', 'spanien'],
-  FI: ['fi', 'finland', 'suomi'],
+  dk: ['denmark', 'danmark'],
+  se: ['sweden', 'sverige'],
+  de: ['germany', 'deutschland', 'tyskland'],
+  es: ['spain', 'espana', 'españa', 'spanien'],
+  fi: ['finland', 'suomi'],
+  gb: ['uk', 'england'],
 }
 
 type CountryFilter = { code: string; name: string; idSet: Set<string>; licences: Set<string> }
 
-const LIST_COUNTRIES: CountryFilter[] = BOOKMAKER_COUNTRY_SETS.map((country) => ({
-  code: country.code,
-  name: country.name,
-  idSet: new Set(country.ids),
-  licences: new Set([country.code.toLowerCase(), ...(LICENCE_ALIASES[country.code.toUpperCase()] ?? [])]),
-}))
-const LIST_CODES = new Set(LIST_COUNTRIES.map((country) => country.code))
+const regionNames = new Intl.DisplayNames(['da'], { type: 'region' })
+
+/** The 24 markets of the site; countries with a bookmaker list also match unsuffixed names on that list. */
+const SITE_COUNTRIES: CountryFilter[] = Object.values(LOCALES).map(({ countryCode }) => {
+  const code = countryCode.toLowerCase()
+  const list = BOOKMAKER_COUNTRY_SETS.find((country) => country.code === code)
+  return {
+    code,
+    name: list?.name ?? regionNames.of(countryCode) ?? countryCode,
+    idSet: new Set(list?.ids ?? []),
+    licences: new Set([code, ...(LICENCE_ALIASES[code] ?? [])]),
+  }
+})
 
 /** "Betano (PT)" is the Portuguese licence; it must not count as Betano in Denmark. */
 const licenceSuffix = (name: string) => name.match(/\(([^)]*)\)\s*$/)?.[1].trim().toLowerCase()
-
-const regionNames = new Intl.DisplayNames(['da'], { type: 'region' })
-const countryName = (code: string) => {
-  try {
-    return regionNames.of(code === 'uk' ? 'GB' : code.toUpperCase()) ?? code.toUpperCase()
-  } catch {
-    return code.toUpperCase()
-  }
-}
-
-/** Countries without a bookmaker list are taken from the licence BetHero writes after the name, e.g. "Superbet (RO)". */
-function licenceCountries(rows: Row[]): CountryFilter[] {
-  const codes = new Set<string>()
-  for (const row of rows) {
-    for (const book of [...(row.books_1 ?? []), ...(row.books_2 ?? [])]) {
-      const licence = book.name ? licenceSuffix(book.name) : undefined
-      if (licence && /^[a-z]{2}$/.test(licence) && !LIST_CODES.has(licence)) codes.add(licence)
-    }
-  }
-  return [...codes].map((code) => ({ code, name: countryName(code), idSet: new Set<string>(), licences: new Set([code]) }))
-}
 
 const bookMatchesCountry = (book: Book, country: CountryFilter) => {
   if (!book.name) return false
@@ -121,12 +108,7 @@ export default async function BetHeroLivePage({ searchParams }: { searchParams: 
   const all = [...unique.values()].sort((a, b) => Number(b.profit ?? 0) - Number(a.profit ?? 0))
 
   const withCount = (country: CountryFilter) => ({ ...country, count: all.filter((row) => rowMatchesCountry(row, country)).length })
-  const countryCounts = [
-    ...LIST_COUNTRIES.map(withCount),
-    ...licenceCountries(all)
-      .map(withCount)
-      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'da')),
-  ]
+  const countryCounts = SITE_COUNTRIES.map(withCount)
   const activeCountry = countryCounts.find((country) => country.code === land)
   const countryRows = activeCountry ? all.filter((row) => rowMatchesCountry(row, activeCountry)) : all
 
