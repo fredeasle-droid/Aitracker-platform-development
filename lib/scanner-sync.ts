@@ -73,8 +73,8 @@ async function runRefresh() {
       const [a, b] = item.legs
       const values = {
         sport: item.sport,
-        country: 'International',
-        countryCode: '',
+        country: item.country?.trim() || 'International',
+        countryCode: item.countryCode?.trim().toUpperCase() || '',
         league: displayLeague(item.league, item.sport),
         homeTeam: item.homeTeam,
         awayTeam: item.awayTeam,

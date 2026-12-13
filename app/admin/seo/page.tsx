@@ -213,6 +213,12 @@ export default async function SeoDashboardPage({ searchParams }: { searchParams:
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
           <Link
+            href="/admin/scanner-test"
+            className="inline-flex min-h-11 items-center justify-center rounded-xl border border-primary px-4 text-sm font-semibold text-primary-glow"
+          >
+            Scanner testlab
+          </Link>
+          <Link
             href="/admin/seo/forum"
             className="inline-flex min-h-11 items-center justify-center rounded-xl border border-primary px-4 text-sm font-semibold text-primary-glow"
           >

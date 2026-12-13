@@ -7,6 +7,8 @@ export type ScrapedSurebet = {
   league: string
   sport: string
   market: string
+  country?: string | null
+  countryCode?: string | null
   player?: string | null
   kickoff: Date
   profit: number
