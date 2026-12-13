@@ -3,8 +3,30 @@ import { COUNTRY_ROWS, getCountryFilters } from '@/lib/scrapers/bethero'
 
 export const dynamic = 'force-dynamic'
 
+function resolveOrigin(request: Request) {
+  const url = new URL(request.url)
+  const forced = url.searchParams.get('origin')
+  if (forced) {
+    try {
+      const parsed = new URL(forced)
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return parsed.origin
+    } catch {}
+  }
+  // The preview proxy makes request.url read localhost:3000; the page the user clicked from knows the real host.
+  const referer = request.headers.get('referer')
+  if (referer) {
+    try {
+      return new URL(referer).origin
+    } catch {}
+  }
+  const host = request.headers.get('x-forwarded-host') ?? request.headers.get('host')
+  const proto = request.headers.get('x-forwarded-proto') ?? 'https'
+  if (host && !host.startsWith('localhost')) return `${proto}://${host}`
+  return url.origin
+}
+
 export function GET(request: Request) {
-  const origin = new URL(request.url).origin
+  const origin = resolveOrigin(request)
   const bridge = `${origin}/bethero-bro`
   const token = ingestToken()
   const filters = Object.values(getCountryFilters())
