@@ -4,7 +4,7 @@ import { inArray, max } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { opportunities } from '@/lib/db/schema'
 import { scrapeAll } from '@/lib/scrapers'
-import { displayLeague, surebetIdentity } from '@/lib/scrapers/types'
+import { displayLeague, surebetIdentity, type ScrapedSurebet } from '@/lib/scrapers/types'
 import { marginPercent } from '@/lib/odds'
 import { MAX_STORED_OPPORTUNITIES } from '@/lib/limits'
 
@@ -20,21 +20,31 @@ const opportunityKey = (row: typeof opportunities.$inferSelect) => surebetIdenti
   ],
 })
 
-const MAX_PER_MATCH = 3
+function selectBalancedByCountry(scraped: ScrapedSurebet[]) {
+  const ranked = [...scraped].sort((x, y) => marginPercent(y.legs[0].odds, y.legs[1].odds) - marginPercent(x.legs[0].odds, x.legs[1].odds))
+  // Spread the global storage cap so a high-volume country cannot crowd out others.
+  const byCountry = new Map<string, ScrapedSurebet[]>()
+  for (const item of ranked) {
+    const country = item.countryCode?.toLowerCase() || 'international'
+    const bucket = byCountry.get(country) ?? []
+    bucket.push(item)
+    byCountry.set(country, bucket)
+  }
 
-const normalizeTeam = (name: string) =>
-  name
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .split(/[^a-z0-9æøå]+/)
-    .filter(Boolean)
-    .sort()
-    .join(' ')
-
-const matchKey = (item: { homeTeam: string; awayTeam: string; kickoff: Date | string | null }) => {
-  const day = item.kickoff ? new Date(item.kickoff).toISOString().slice(0, 10) : ''
-  return `${normalizeTeam(item.homeTeam)}|${normalizeTeam(item.awayTeam)}|${day}`
+  const selected: ScrapedSurebet[] = []
+  let offset = 0
+  while (selected.length < MAX_STORED_OPPORTUNITIES) {
+    let added = false
+    for (const bucket of byCountry.values()) {
+      if (bucket[offset] && selected.length < MAX_STORED_OPPORTUNITIES) {
+        selected.push(bucket[offset])
+        added = true
+      }
+    }
+    if (!added) break
+    offset++
+  }
+  return selected
 }
 
 const MIN_REFRESH_INTERVAL_MS = 20_000
@@ -50,17 +60,7 @@ async function runRefresh() {
   const { items: scraped, reports } = await scrapeAll()
   if (scraped.length === 0) return { ok: false as const, count: 0, reports }
 
-  const perMatch = new Map<string, number>()
-  const items = [...scraped]
-    .sort((x, y) => marginPercent(y.legs[0].odds, y.legs[1].odds) - marginPercent(x.legs[0].odds, x.legs[1].odds))
-    .filter((item) => {
-      const key = matchKey(item)
-      const count = perMatch.get(key) ?? 0
-      if (count >= MAX_PER_MATCH) return false
-      perMatch.set(key, count + 1)
-      return true
-    })
-    .slice(0, MAX_STORED_OPPORTUNITIES)
+  const items = selectBalancedByCountry(scraped)
 
   const stats = await db.transaction(async (tx) => {
     const existing = await tx.select().from(opportunities)

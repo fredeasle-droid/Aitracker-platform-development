@@ -20,6 +20,7 @@ export type Team = { name: string; short?: string; crest: string | null };
 
 /** Another bookmaker that offers the same pick on one side of the surebet, at lower odds than the leg shown. */
 export type LegAlternative = { leg: 0 | 1; bookmaker: BookmakerId; odds: number };
+export type SurebetVariant = { id: number; profitPct: number; legs: [Leg, Leg] };
 
 export type Surebet = {
   /** Database id of the opportunity. */
@@ -28,6 +29,8 @@ export type Surebet = {
   home: Team;
   away: Team;
   league: string;
+  country: string;
+  countryCode: string;
   /** Short league code for compact lists, e.g. "PL". */
   leagueShort: string;
   /** How long ago the scanner found it, e.g. "7s" or "21m". */
@@ -38,6 +41,7 @@ export type Surebet = {
   profitPct: number;
   legs: [Leg, Leg];
   alternatives: LegAlternative[];
+  variants?: SurebetVariant[];
   accent: "success" | "warning" | "primary" | "violet";
   favorite: boolean;
 };
@@ -59,8 +63,21 @@ export function formatAgo(seconds: number): string {
   return `${Math.floor(seconds / 3600)} t.`;
 }
 
-/** A surebet is only playable when the user can bet at every bookmaker in it, so all its legs must be selected. */
-export function visibleSurebets<T extends Pick<Surebet, "legs">>(list: readonly T[], selected: readonly BookmakerId[]): T[] {
+function accentForProfit(profitPct: number): Surebet['accent'] {
+  if (profitPct >= 3) return 'success';
+  if (profitPct >= 2) return 'warning';
+  if (profitPct >= 1) return 'primary';
+  return 'violet';
+}
+
+/** Select the best stored bookmaker pair that is actually enabled in the user’s filter. */
+export function visibleSurebets(list: readonly Surebet[], selected: readonly BookmakerId[]): Surebet[] {
+  if (selected.length === 0) return [];
   const on = new Set(selected);
-  return list.filter((b) => b.legs.every((l) => on.has(l.bookmaker)));
+  return list.flatMap((surebet) => {
+    const variant = (surebet.variants?.length ? surebet.variants : [{ id: surebet.id, legs: surebet.legs, profitPct: surebet.profitPct }])
+      .filter((candidate) => candidate.legs.every((leg) => on.has(leg.bookmaker)))
+      .sort((a, b) => b.profitPct - a.profitPct)[0];
+    return variant ? [{ ...surebet, id: variant.id, legs: variant.legs, profitPct: variant.profitPct, accent: accentForProfit(variant.profitPct), alternatives: surebet.alternatives.filter((alternative) => on.has(alternative.bookmaker)) }] : [];
+  });
 }

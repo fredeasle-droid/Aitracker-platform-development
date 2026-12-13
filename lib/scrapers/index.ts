@@ -1,12 +1,6 @@
 import 'server-only'
 import { scrapeBetHero } from './bethero-rows'
-import { scrapeBetMonitor } from './betmonitor'
-import { scrapeOddsator } from './oddsator'
-import { scrapeSureBetsToday } from './surebets-today'
-import { scrapeSureBetDanmark } from './surebetdanmark'
-import { scrapeOddsJam } from './oddsjam'
 import { isHockeySport, surebetIdentity, type ScrapedSurebet } from './types'
-import { isAllowedBookmaker } from '@/lib/allowed-bookmakers'
 
 export type SourceReport = { source: string; ok: boolean; count: number; error?: string }
 
@@ -38,20 +32,10 @@ function coverage(items: ScrapedSurebet[]) {
   }
 }
 
-// Every scanner source stays registered here. Flip `enabled` to switch one on or off,
-// or set SCANNER_SOURCES (comma-separated names) in the environment to override the defaults.
-const SOURCES = [
-  { source: 'betmonitor', run: scrapeBetMonitor, enabled: true },
-  { source: 'surebets-today', run: scrapeSureBetsToday, enabled: true },
-  { source: 'oddsator', run: scrapeOddsator, enabled: true },
-  { source: 'oddsjam', run: scrapeOddsJam, enabled: true },
-  { source: 'bethero', run: scrapeBetHero, enabled: true },
-  { source: 'surebetdanmark', run: scrapeSureBetDanmark, enabled: true },
-]
+const SOURCES = [{ source: 'bethero', run: scrapeBetHero }]
 
 function activeSources() {
-  const override = process.env.SCANNER_SOURCES?.split(',').map((name) => name.trim().toLowerCase()).filter(Boolean)
-  return SOURCES.filter((entry) => (override?.length ? override.includes(entry.source) : entry.enabled))
+  return SOURCES
 }
 
 export async function scrapeAll() {
@@ -82,7 +66,6 @@ export async function scrapeAll() {
   for (const item of all) {
     if (isHockeySport(item.sport) && item.source !== 'oddsjam') continue
     if (item.legs.length !== 2 || item.profit <= 0 || item.kickoff.getTime() < now) continue
-    if (!['surebetdanmark', 'bethero', 'oddsjam'].includes(item.source) && !item.legs.every((leg) => isAllowedBookmaker(leg.bookmaker))) continue
     const key = surebetIdentity(item)
     const current = best.get(key)
     if (!current || item.profit > current.profit) best.set(key, item)

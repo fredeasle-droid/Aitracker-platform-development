@@ -388,21 +388,18 @@ export function SurebetTable() {
   const { selected } = useBookmakerFilter();
   const { inSport, query, minProfit, sort, nameOf } = useSurebets();
   const { t } = useLocale();
-  const allRows = useMemo(
-    () => inSport.map((b) => ({ b, legs: b.legs, pct: b.profitPct })),
-    [inSport],
-  );
   const rows = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
-    return visibleSurebets(allRows, selected)
-      .filter(({ b, pct }) => {
-        if (pct < minProfit) return false;
+    return visibleSurebets(inSport, selected)
+      .filter((b) => {
+        if (b.profitPct < minProfit) return false;
         if (!needle) return true;
         return [b.home.name, b.away.name, b.league, ...b.legs.map((leg) => nameOf(leg.bookmaker))]
           .some((value) => value.toLocaleLowerCase().includes(needle));
       })
-      .sort((x, y) => sort === "newest" ? y.b.foundAt - x.b.foundAt : y.pct - x.pct);
-  }, [allRows, selected, query, minProfit, sort, nameOf]);
+      .sort((x, y) => sort === "newest" ? y.foundAt - x.foundAt : y.profitPct - x.profitPct)
+      .map((b) => ({ b, pct: b.profitPct }));
+  }, [inSport, selected, query, minProfit, sort, nameOf]);
   const bestId = rows.reduce<(typeof rows)[number] | null>((best, row) => !best || row.pct > best.pct ? row : best, null)?.b.id ?? null;
   return (
     <>

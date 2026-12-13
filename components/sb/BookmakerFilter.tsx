@@ -104,7 +104,7 @@ function Group({ id, name, hint, ids }: { id: BookmakerCategory; name: string; h
   const all = bookmakers.filter((b) => b.category === id).map((b) => b.id);
   const allOnCount = all.filter((x) => selected.includes(x)).length;
   const state = allOnCount === all.length ? "on" : allOnCount === 0 ? "off" : "some";
-  const countOf = (bk: BookmakerId) => surebets.filter((s) => s.legs.some((l) => l.bookmaker === bk)).length;
+  const countOf = (bk: BookmakerId) => surebets.filter((s) => s.variants?.some((variant) => variant.legs.some((leg) => leg.bookmaker === bk)) || s.legs.some((leg) => leg.bookmaker === bk) || s.alternatives.some((alternative) => alternative.bookmaker === bk)).length;
   const tiles = bookmakers
     .filter((b) => ids.includes(b.id))
     .map((b) => ({ ...b, count: countOf(b.id) }))

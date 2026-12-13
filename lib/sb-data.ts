@@ -1,16 +1,19 @@
 import 'server-only'
 import { getAllOpportunities, type Opportunity } from '@/lib/data'
-import { MAX_OPPORTUNITIES } from '@/lib/limits'
+import { getBetHeroCatalog } from '@/lib/bethero-ingest'
+import { MAX_COUNTRY_OPPORTUNITIES } from '@/lib/limits'
 import { displaySport } from '@/lib/scrapers/types'
 import { LOCAL_BOOKMAKERS, LOCAL_IDS, bookmakerKey } from '@/lib/local-bookmakers'
 import { surebetProfitPct, type BookmakerCategory, type BookmakerInfo, type LegAlternative, type Surebet } from '@/components/sb/data'
 
 export type SbSport = { label: string; count: number }
+export type SbCountry = { code: string; name: string }
 
 export type SbData = {
   surebets: Surebet[]
   bookmakers: BookmakerInfo[]
   sports: SbSport[]
+  countries: SbCountry[]
   /** Seconds since the newest find was stored; null when there are no finds. */
   lastScanSec: number | null
   /** Margins (oldest first) used for the small trend line. */
@@ -26,14 +29,12 @@ const NOT_A_BOOKMAKER = /calculator|betslip|bet tracker|\bopen\b|\bclick\b|\bsha
 const hasRealBookmakers = (o: Opportunity) =>
   [o.a.bookmaker, o.b.bookmaker].every((name) => bookmakerKey(name).length > 1 && !NOT_A_BOOKMAKER.test(name))
 
-const MAX_ALTERNATIVES_PER_LEG = 2
-
 const marketKey = (o: Opportunity) =>
-  [o.homeTeam, o.awayTeam, o.league, o.kickoffLabel, o.market, o.player ?? '', [o.a.label, o.b.label].sort().join('/')]
+  [o.countryCode, o.homeTeam, o.awayTeam, o.league, o.kickoffLabel, o.market, o.player ?? '', [o.a.label, o.b.label].sort().join('/')]
     .join('|')
     .toLowerCase()
 
-type Group = { primary: Opportunity; alternatives: LegAlternative[] }
+type Group = { primary: Opportunity; alternatives: LegAlternative[]; variants: Opportunity[] }
 
 /**
  * Scans store the same market several times with different bookmaker pairs. Keep the pair with the best
@@ -46,10 +47,11 @@ function groupOpportunities(list: Opportunity[]): Group[] {
     const key = marketKey(o)
     const group = byMarket.get(key)
     if (!group) {
-      byMarket.set(key, { primary: o, alternatives: [] })
+      byMarket.set(key, { primary: o, alternatives: [], variants: [o] })
       continue
     }
 
+    group.variants.push(o)
     const primaryLegs = [group.primary.a, group.primary.b]
     for (const leg of [o.a, o.b]) {
       const index = primaryLegs.findIndex((p) => p.label === leg.label)
@@ -57,9 +59,7 @@ function groupOpportunities(list: Opportunity[]): Group[] {
       const bookmaker = bookmakerKey(leg.bookmaker)
       const sameLeg = group.alternatives.filter((a) => a.leg === index)
       const known = bookmaker === bookmakerKey(primaryLegs[index].bookmaker) || sameLeg.some((a) => a.bookmaker === bookmaker)
-      if (!known && sameLeg.length < MAX_ALTERNATIVES_PER_LEG) {
-        group.alternatives.push({ leg: index as 0 | 1, bookmaker, odds: leg.odds })
-      }
+      if (!known) group.alternatives.push({ leg: index as 0 | 1, bookmaker, odds: leg.odds })
     }
   }
 
@@ -94,7 +94,7 @@ function accentFor(margin: number): Surebet['accent'] {
   return 'violet'
 }
 
-function toSurebet({ primary: o, alternatives }: Group, now: number): Surebet {
+function toSurebet({ primary: o, alternatives, variants }: Group, now: number): Surebet {
   return {
     alternatives,
     id: o.id,
@@ -102,6 +102,8 @@ function toSurebet({ primary: o, alternatives }: Group, now: number): Surebet {
     home: { name: o.homeTeam, crest: o.homeLogo ?? null },
     away: { name: o.awayTeam, crest: o.awayLogo ?? null },
     league: o.league,
+    country: o.country,
+    countryCode: o.countryCode || 'international',
     leagueShort: leagueShort(o.league),
     foundAgo: foundAgo(o.createdTs, now),
     foundAt: o.createdTs,
@@ -112,20 +114,48 @@ function toSurebet({ primary: o, alternatives }: Group, now: number): Surebet {
       { bookmaker: bookmakerKey(o.a.bookmaker), pick: o.a.label, odds: o.a.odds },
       { bookmaker: bookmakerKey(o.b.bookmaker), pick: o.b.label, odds: o.b.odds },
     ],
+    variants: variants.map((variant) => ({
+      id: variant.id,
+      profitPct: surebetProfitPct([variant.a.odds, variant.b.odds]),
+      legs: [
+        { bookmaker: bookmakerKey(variant.a.bookmaker), pick: variant.a.label, odds: variant.a.odds },
+        { bookmaker: bookmakerKey(variant.b.bookmaker), pick: variant.b.label, odds: variant.b.odds },
+      ] as Surebet['legs'],
+    })),
     accent: accentFor(o.margin),
     favorite: o.favorite,
   }
 }
 
 export async function getSbData(hasOddsAccess = false): Promise<SbData> {
-  const all = (await getAllOpportunities()).filter(hasRealBookmakers)
+  const [opportunities, catalog] = await Promise.all([
+    getAllOpportunities(),
+    getBetHeroCatalog().catch(() => []),
+  ])
+  const all = opportunities.filter(hasRealBookmakers)
   const now = Date.now()
   const fresh = [...all].sort((a, b) => b.createdTs - a.createdTs)
-  const groups = groupOpportunities(all)
-    .sort((a, b) => b.primary.margin - a.primary.margin)
-    .slice(0, MAX_OPPORTUNITIES)
+  const grouped = groupOpportunities(all).sort((a, b) => b.primary.margin - a.primary.margin)
+  const groupsByCountry = new Map<string, Group[]>()
+  for (const group of grouped) {
+    const code = group.primary.countryCode?.toLowerCase() || 'international'
+    const bucket = groupsByCountry.get(code) ?? []
+    if (bucket.length < MAX_COUNTRY_OPPORTUNITIES) bucket.push(group)
+    groupsByCountry.set(code, bucket)
+  }
+  const groups = [...groupsByCountry.values()].flat()
+  const countryMap = new Map<string, string>()
+  for (const opportunity of all) {
+    const code = opportunity.countryCode?.toLowerCase() || 'international'
+    countryMap.set(code, opportunity.country || 'International')
+  }
+  const countries = [...countryMap].map(([code, name]) => ({ code, name })).sort((a, b) => a.name.localeCompare(b.name, 'da'))
 
   const names = new Map<string, string>(LOCAL_BOOKMAKERS.map((b) => [b.id, b.name]))
+  for (const entry of catalog) {
+    const key = bookmakerKey(entry.name)
+    if (key && !names.has(key)) names.set(key, entry.name)
+  }
   for (const o of all) {
     for (const raw of [o.a.bookmaker, o.b.bookmaker]) {
       const key = bookmakerKey(raw)
@@ -152,10 +182,12 @@ export async function getSbData(hasOddsAccess = false): Promise<SbData> {
         market: '',
         legs: bet.legs.map((leg) => ({ bookmaker: leg.bookmaker, pick: '', odds: 0 })) as Surebet['legs'],
         alternatives: [],
+        variants: [],
       }
     }),
     bookmakers,
     sports,
+    countries,
     lastScanSec: fresh[0] ? Math.max(1, Math.floor((now - fresh[0].createdTs) / 1000)) : null,
     trend: fresh.slice(0, 12).reverse().map((o) => o.margin),
   }

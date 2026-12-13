@@ -63,12 +63,12 @@ export type BetRow = {
 function toOpportunity(row: typeof opportunities.$inferSelect, favIds: Set<number>, now: Date, logos: Map<string, string>): Opportunity {
   const aOdds = Number(row.aOdds)
   const bOdds = Number(row.bOdds)
-  const derived = row.countryCode ? null : deriveCountry(row.league)
+  const derived = deriveCountry(row.league)
   return {
     id: row.id,
     sport: row.sport,
-    country: derived?.name ?? row.country,
-    countryCode: derived?.code ?? row.countryCode,
+    country: row.country && row.country !== 'International' ? row.country : derived?.name ?? 'International',
+    countryCode: (row.countryCode || derived?.code || 'international').toLowerCase(),
     league: displayLeague(row.league, row.sport),
     homeTeam: row.homeTeam,
     awayTeam: row.awayTeam,

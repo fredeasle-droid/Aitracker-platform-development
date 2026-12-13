@@ -1,5 +1,7 @@
 import 'server-only'
 import { getBetHeroMessages } from '@/lib/bethero-ingest'
+import { BOOKMAKER_COUNTRIES, deriveCountry } from '@/lib/countries'
+import { bookmakerKey } from '@/lib/local-bookmakers'
 import { displaySport, splitTeams, type ScrapedLeg, type ScrapedSurebet } from './types'
 
 type BetHeroBook = { name?: string }
@@ -8,6 +10,10 @@ type BetHeroRow = {
   event?: string
   league?: string
   sport?: string
+  country?: string
+  country_name?: string
+  country_code?: string
+  countryCode?: string
   live?: boolean
   start?: number
   timestamp?: number
@@ -27,22 +33,14 @@ type BetHeroRow = {
 
 const baseName = (name: string) => name.replace(/\s*\(.*?\)\s*$/, '').trim()
 
-// Keep the existing scanner scope stable while the separate BetHero catalog powers the UI filter.
-const ALLOWED_BOOKS = new Set([
-  'bwin', 'unibet', 'leovegas', '888sport', 'mrgreen', 'betinia', 'campobet', 'oddset',
-  'betsson', 'nordicbet', 'betfairexchange', 'betfair', 'bet365', 'marathonbet', 'dbbet',
-  'rainbet', 'mystake', '20', '20bet', 'betano', 'vave', 'wildio', 'cloudbet', 'shuffle', 'sportsbetio',
-])
-
-const normalizeBook = (name: string) => baseName(name).toLowerCase().replace(/[^a-z0-9]/g, '')
-
-function pickAllowedBook(books: BetHeroBook[] | undefined) {
-  const names = (books ?? [])
-    .map((book) => book.name)
-    .filter((name): name is string => Boolean(name))
-    .filter((name) => ALLOWED_BOOKS.has(normalizeBook(name)))
-  const chosen = names.find((name) => /\(DK\)$/i.test(name)) ?? names[0]
-  return chosen ? baseName(chosen) : null
+function listBooks(books: BetHeroBook[] | undefined) {
+  const unique = new Map<string, string>()
+  for (const book of books ?? []) {
+    const name = typeof book.name === 'string' ? baseName(book.name) : ''
+    const id = bookmakerKey(name)
+    if (name && id && !unique.has(id)) unique.set(id, name)
+  }
+  return [...unique.values()]
 }
 
 function collectRows(value: unknown, rows: BetHeroRow[]) {
@@ -55,41 +53,57 @@ function collectRows(value: unknown, rows: BetHeroRow[]) {
   }
 }
 
-function parseRow(row: BetHeroRow, now: number): ScrapedSurebet | null {
+function parseRow(row: BetHeroRow, now: number): ScrapedSurebet[] {
   const kickoffTimestamp = row.start ?? row.timestamp
-  if (row.live || !kickoffTimestamp) return null
+  if (row.live || !kickoffTimestamp) return []
   const kickoff = new Date(kickoffTimestamp * 1000)
-  if (kickoff.getTime() < now) return null
+  if (kickoff.getTime() < now) return []
 
   const teams = splitTeams(row.event ?? '')
   const profit = Number(row.profit)
   const oddsA = Number(row.adjusted_odds_1 ?? row.odds_1)
   const oddsB = Number(row.adjusted_odds_2 ?? row.odds_2)
-  if (!teams || !(profit > 0) || !(oddsA > 1) || !(oddsB > 1)) return null
+  if (!teams || !(profit > 0) || !(oddsA > 1) || !(oddsB > 1)) return []
 
-  const bookA = pickAllowedBook(row.books_1)
-  const bookB = pickAllowedBook(row.books_2)
-  if (!bookA || !bookB || bookA === bookB) return null
+  const booksA = listBooks(row.books_1)
+  const booksB = listBooks(row.books_2)
+  if (!booksA.length || !booksB.length) return []
 
   const line = row.bet_name_1?.match(/([+-]?\d+(?:\.\d+)?)\s*$/)?.[1]
   const baseMarket = row.market_1 || row.market_2 || 'Marked'
   const market = line ? `${baseMarket} ${Math.abs(Number(line))}` : baseMarket
-  const legs: ScrapedLeg[] = [
-    { label: row.bet_name_short_1 || 'Udfald 1', bookmaker: bookA, odds: oddsA },
-    { label: row.bet_name_short_2 || 'Udfald 2', bookmaker: bookB, odds: oddsB },
-  ]
+  const derivedCountry = deriveCountry([row.country_name, row.country, row.league].filter(Boolean).join(' '))
+  const rawCountryCode = (row.country_code ?? row.countryCode)?.trim().toLowerCase()
+  const countryCode = rawCountryCode === 'gb' || rawCountryCode === 'uk' ? derivedCountry?.code ?? 'gb-eng' : rawCountryCode || derivedCountry?.code || 'international'
+  const countryName = row.country_name?.trim() || derivedCountry?.name || BOOKMAKER_COUNTRIES.find((country) => country.code === countryCode)?.name || row.country?.trim() || 'International'
+  const sport = displaySport(row.sport ?? '')
+  const league = row.league || 'Ukendt liga'
+  const result: ScrapedSurebet[] = []
 
-  return {
-    source: 'bethero',
-    homeTeam: teams[0],
-    awayTeam: teams[1],
-    league: row.league || 'Ukendt liga',
-    sport: displaySport(row.sport ?? ''),
-    market,
-    kickoff,
-    profit,
-    legs,
+  for (const bookA of booksA) {
+    for (const bookB of booksB) {
+      if (bookmakerKey(bookA) === bookmakerKey(bookB)) continue
+      const legs: ScrapedLeg[] = [
+        { label: row.bet_name_short_1 || 'Udfald 1', bookmaker: bookA, odds: oddsA },
+        { label: row.bet_name_short_2 || 'Udfald 2', bookmaker: bookB, odds: oddsB },
+      ]
+      result.push({
+        source: 'bethero',
+        homeTeam: teams[0],
+        awayTeam: teams[1],
+        league,
+        sport,
+        market,
+        country: countryName,
+        countryCode,
+        kickoff,
+        profit,
+        legs,
+      })
+    }
   }
+
+  return result
 }
 
 export async function scrapeBetHero() {
@@ -100,13 +114,11 @@ export async function scrapeBetHero() {
   collectRows(messages, rows)
 
   const now = Date.now()
-  const parsed = rows
-    .map((row) => parseRow(row, now))
-    .filter((item): item is ScrapedSurebet => item !== null)
+  const parsed = rows.flatMap((row) => parseRow(row, now))
 
   const latest = new Map<string, ScrapedSurebet>()
   for (const item of parsed) {
-    const key = `${item.homeTeam}|${item.awayTeam}|${item.market}|${item.legs.map((leg) => `${leg.bookmaker}:${leg.label}`).join('|')}`
+    const key = `${item.countryCode}|${item.homeTeam}|${item.awayTeam}|${item.market}|${item.legs.map((leg) => `${bookmakerKey(leg.bookmaker)}:${leg.label}`).join('|')}`
     const current = latest.get(key)
     if (!current || item.profit > current.profit) latest.set(key, item)
   }
