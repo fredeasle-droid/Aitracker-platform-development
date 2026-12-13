@@ -640,4 +640,20 @@ export const BOOKMAKER_COUNTRY_SETS: { code: string; name: string; ids: string[]
       'williamhill',
     ],
   },
+  {
+    code: 'gr',
+    name: 'Grækenland',
+    ids: [
+      'elabet',
+      'pamestoixima',
+      'betsson',
+      'bwin',
+      'sportingbet',
+      'vistabet',
+      'stoiximan',
+      'superbet',
+      'bet365',
+      'winmasters',
+    ],
+  },
 ]
