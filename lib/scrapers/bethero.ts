@@ -14,10 +14,12 @@ const socketUrl = (rows: number) =>
 
 export type BetHeroFetchOptions = { filterId?: string; rows?: number; waitMs?: number }
 
+const PREVIEW_COUNTRY_FILTERS = { se: 'xaRF3JYn', dk: 'KigpDKRV', de: 'HzrkIILe', es: 'w5oJDnq7', fi: 'JXI30yZV' }
+
 /** BETHERO_COUNTRY_FILTERS is a JSON map of country code to the id of a saved Bet Hero filter, e.g. {"dk":"zOUILG38","se":"abc123"}. */
 export function getCountryFilters(): Record<string, string> {
   try {
-    const parsed = JSON.parse(process.env.BETHERO_COUNTRY_FILTERS ?? '{}')
+    const parsed = JSON.parse(process.env.BETHERO_COUNTRY_FILTERS ?? (process.env.VERCEL_ENV === 'preview' ? JSON.stringify(PREVIEW_COUNTRY_FILTERS) : '{}'))
     return Object.fromEntries(Object.entries(parsed).filter(([, id]) => typeof id === 'string' && id)) as Record<string, string>
   } catch {
     return {}
