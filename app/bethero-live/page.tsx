@@ -68,6 +68,7 @@ const LICENCE_ALIASES: Record<string, string[]> = {
   gr: ['greece', 'hellas', 'ellada', 'grækenland', 'graekenland'],
   at: ['austria', 'österreich', 'osterreich', 'oesterreich', 'østrig', 'ostrig'],
   sk: ['slovakia', 'slovensko', 'slovakiet'],
+  ch: ['switzerland', 'schweiz', 'suisse', 'svizzera'],
   gb: ['uk', 'england'],
 }
 
