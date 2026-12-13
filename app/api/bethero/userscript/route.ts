@@ -76,7 +76,7 @@ export function GET(request: Request) {
     }
   };
   const scheduleSend = () => { clearTimeout(flushTimer); flushTimer = setTimeout(send, 5000); };
-  const collect = (raw, country) => { Promise.resolve(raw instanceof Blob ? raw.arrayBuffer() : raw).then(data => pending.push({ ...(typeof data === 'string' ? { text: data } : { b64: toB64(data) }), ...(country ? { country } : {}) })).then(scheduleSend); };
+  const collect = (raw) => { Promise.resolve(raw instanceof Blob ? raw.arrayBuffer() : raw).then(data => pending.push(typeof data === 'string' ? { text: data } : { b64: toB64(data) })).then(scheduleSend); };
   const concat = (parts) => { const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0)); let offset = 0; for (const part of parts) { out.set(part, offset); offset += part.length; } return out; };
   const findBytes = (haystack, needle) => { outer: for (let i = 0; i <= haystack.length - needle.length; i++) { for (let j = 0; j < needle.length; j++) if (haystack[i + j] !== needle[j]) continue outer; return i; } return -1; };
   const FILTERS_KEY = [0xa7, ...encoder.encode('filters')];
@@ -118,7 +118,7 @@ export function GET(request: Request) {
       const socket = new Native(target.toString(), protocols);
       let received = 0;
       socket.addEventListener('open', () => socket.send(message));
-      socket.addEventListener('message', (event) => { received++; collect(event.data, code); });
+      socket.addEventListener('message', (event) => { received++; collect(event.data); });
       socket.addEventListener('error', () => console.warn('[BetTracker] filter', id, 'fejlede'));
       setTimeout(() => { console.log('[BetTracker] filter', id, received, 'beskeder'); status(code + ' (' + id + '): ' + received + ' beskeder', received > 0); socket.close(); }, EXTRA_LISTEN_MS);
     });

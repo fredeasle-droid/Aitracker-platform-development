@@ -14,9 +14,7 @@ export type BetHeroCatalogEntry = { name: string; country?: string; category?: s
 export const BETHERO_SOCKET_URL =
   'wss://ws-prematch.betherosports.com/surebets?format=msgpack&compress=zstd&pin=1&formulas=2&view=1&sort=event-asc&rows=100&touch=1'
 
-export type BrowserMessage = { b64?: string; text?: string; country?: string }
-
-const countryCode = (value: unknown) => (typeof value === 'string' && /^[A-Za-z]{2,3}$/.test(value) ? value.toUpperCase() : undefined)
+export type BrowserMessage = { b64?: string; text?: string }
 
 export function ingestToken() {
   const secret = process.env.BETTER_AUTH_SECRET
@@ -71,7 +69,7 @@ export function firstRows(messages: unknown[], limit = 2) {
 }
 
 export async function saveBetHeroSnapshot(rawMessages: BrowserMessage[]) {
-  return saveBetHeroMessages(rawMessages.map(decodeBrowserMessage), rawMessages.map((message) => countryCode(message?.country)))
+  return saveBetHeroMessages(rawMessages.map(decodeBrowserMessage))
 }
 
 export async function saveBetHeroCatalog(entries: BetHeroCatalogEntry[]) {
@@ -98,42 +96,32 @@ type StoredRow = {
   live?: boolean
   seenAt?: number
   fresh_until?: number
-  countries?: string[]
 }
 
 const rowKey = (row: StoredRow) => row._id ?? `${row.parent_id ?? row.event}|${row.market_1}|${row.bet_name_1}`
 
 // Bet Hero only sends a row when it changes and announces removals in `gone`,
 // so the current state has to be rebuilt from every message, not just the latest ones.
-// A row can arrive through several country filters; it belongs to every country whose filter sent it.
-function applyMessage(state: Map<string, StoredRow>, message: unknown, now: number, touched?: Set<string>, country?: string) {
+function applyMessage(state: Map<string, StoredRow>, message: unknown, now: number, touched?: Set<string>) {
   if (Array.isArray(message)) {
     for (const item of message) {
-      if (Array.isArray(item)) applyMessage(state, item, now, touched, country)
+      if (Array.isArray(item)) applyMessage(state, item, now, touched)
       else if (item && typeof item === 'object') {
         const row = item as StoredRow
         if (typeof row.event === 'string' && row.books_1) {
           const key = rowKey(row)
-          const countries = new Set([...(state.get(key)?.countries ?? []), ...(row.countries ?? []), ...(country ? [country] : [])])
-          state.set(key, { ...row, seenAt: row.seenAt ?? now, ...(countries.size ? { countries: [...countries] } : {}) })
+          state.set(key, { ...row, seenAt: row.seenAt ?? now })
           touched?.add(key)
         }
       }
     }
   } else if (message && typeof message === 'object') {
     const gone = (message as { gone?: unknown }).gone
-    if (!Array.isArray(gone)) return
-    for (const id of gone) {
-      if (typeof id !== 'string') continue
-      const row = state.get(id)
-      const remaining = country && row?.countries ? row.countries.filter((code) => code !== country) : []
-      if (row && remaining.length) state.set(id, { ...row, countries: remaining })
-      else state.delete(id)
-    }
+    if (Array.isArray(gone)) for (const id of gone) if (typeof id === 'string') state.delete(id)
   }
 }
 
-export async function saveBetHeroMessages(messages: unknown[], countries: (string | undefined)[] = []) {
+export async function saveBetHeroMessages(messages: unknown[]) {
   const [existing] = await db.select({ payload: sourceSnapshots.payload, updatedAt: sourceSnapshots.updatedAt }).from(sourceSnapshots).where(eq(sourceSnapshots.source, BETHERO_SNAPSHOT_SOURCE)).limit(1)
   let previous: unknown[] = []
   try {
@@ -144,7 +132,7 @@ export async function saveBetHeroMessages(messages: unknown[], countries: (strin
   const state = new Map<string, StoredRow>()
   for (const message of previous) applyMessage(state, message, existing?.updatedAt.getTime() ?? now)
   const before = state.size
-  messages.forEach((message, index) => applyMessage(state, message, now, undefined, countries[index]))
+  for (const message of messages) applyMessage(state, message, now)
 
   // Each country is a separate Bet Hero filter, so one batch never lists every stored row.
   // Rows are removed by `gone` messages, kickoff or live start, never by age or absence from a batch.
