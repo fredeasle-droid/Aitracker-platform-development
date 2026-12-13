@@ -9,7 +9,7 @@ import { formatKickoff, formatShortDate } from '@/lib/dates'
 import { demoOpportunities, isDemoMode } from '@/lib/demo-opportunities'
 import { getDemoBets } from '@/lib/demo-bets'
 import { getLogoMap, logoKey, scheduleLogoRefresh } from '@/lib/team-logos'
-import { MAX_OPPORTUNITIES, MAX_STORED_OPPORTUNITIES } from '@/lib/limits'
+import { MAX_OPPORTUNITIES } from '@/lib/limits'
 import { deriveCountry } from '@/lib/countries'
 import { displayLeague, isHockeySport } from '@/lib/scrapers/types'
 
@@ -143,7 +143,6 @@ export const getAllOpportunities = cache(async () => {
     return rows
       .map((r) => toOpportunity(r, favIds, now, logos))
       .sort((a, b) => b.margin - a.margin || a.id - b.id)
-      .slice(0, MAX_STORED_OPPORTUNITIES)
   } catch (error) {
     console.error('[data] opportunities unavailable', error)
     return []
