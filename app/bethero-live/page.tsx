@@ -47,12 +47,35 @@ const formatOdds = (value?: number) => (typeof value === 'number' ? value.toFixe
 const formatKickoff = (start?: number) =>
   start ? new Date(start * 1000).toLocaleString('da-DK', { timeZone: 'Europe/Copenhagen', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-'
 
-const COUNTRY_ID_SETS = BOOKMAKER_COUNTRY_SETS.map((country) => ({ ...country, idSet: new Set(country.ids) }))
+const LICENCE_ALIASES: Record<string, string[]> = {
+  DK: ['dk', 'denmark', 'danmark'],
+  SE: ['se', 'sweden', 'sverige'],
+  DE: ['de', 'germany', 'deutschland', 'tyskland'],
+  ES: ['es', 'spain', 'espana', 'españa', 'spanien'],
+  FI: ['fi', 'finland', 'suomi'],
+}
 
-const legMatches = (books: Book[] | undefined, ids: Set<string>) =>
-  (books ?? []).some((book) => book.name && ids.has(bookmakerKey(book.name)))
+const COUNTRY_ID_SETS = BOOKMAKER_COUNTRY_SETS.map((country) => ({
+  ...country,
+  idSet: new Set(country.ids),
+  licences: new Set([country.code.toLowerCase(), ...(LICENCE_ALIASES[country.code.toUpperCase()] ?? [])]),
+}))
+type CountryFilter = (typeof COUNTRY_ID_SETS)[number]
 
-const rowMatchesCountry = (row: Row, ids: Set<string>) => legMatches(row.books_1, ids) && legMatches(row.books_2, ids)
+/** "Betano (PT)" is the Portuguese licence; it must not count as Betano in Denmark. */
+const licenceSuffix = (name: string) => name.match(/\(([^)]*)\)\s*$/)?.[1].trim().toLowerCase()
+
+const bookMatchesCountry = (book: Book, country: CountryFilter) => {
+  if (!book.name || !country.idSet.has(bookmakerKey(book.name))) return false
+  const licence = licenceSuffix(book.name)
+  return !licence || country.licences.has(licence)
+}
+
+const booksForCountry = (books: Book[] | undefined, country?: CountryFilter) =>
+  country ? (books ?? []).filter((book) => bookMatchesCountry(book, country)) : books
+
+const rowMatchesCountry = (row: Row, country: CountryFilter) =>
+  (booksForCountry(row.books_1, country)?.length ?? 0) > 0 && (booksForCountry(row.books_2, country)?.length ?? 0) > 0
 
 const liveHref = (land?: string, q?: string) => {
   const params = new URLSearchParams()
@@ -75,9 +98,9 @@ export default async function BetHeroLivePage({ searchParams }: { searchParams: 
 
   const countryCounts = COUNTRY_ID_SETS.map((country) => ({
     ...country,
-    count: all.filter((row) => rowMatchesCountry(row, country.idSet)).length,
+    count: all.filter((row) => rowMatchesCountry(row, country)).length,
   }))
-  const countryRows = activeCountry ? all.filter((row) => rowMatchesCountry(row, activeCountry.idSet)) : all
+  const countryRows = activeCountry ? all.filter((row) => rowMatchesCountry(row, activeCountry)) : all
 
   const needle = q?.trim().toLowerCase()
   const rows = needle
@@ -166,13 +189,13 @@ export default async function BetHeroLivePage({ searchParams }: { searchParams: 
                   <div className="text-foreground">
                     {row.bet_name_short_1 ?? row.bet_name_1} @ {formatOdds(row.adjusted_odds_1 ?? row.odds_1)}
                   </div>
-                  <div className="text-xs text-muted-foreground">{bookNames(row.books_1)}</div>
+                  <div className="text-xs text-muted-foreground">{bookNames(booksForCountry(row.books_1, activeCountry))}</div>
                 </td>
                 <td className="px-3 py-2">
                   <div className="text-foreground">
                     {row.bet_name_short_2 ?? row.bet_name_2} @ {formatOdds(row.adjusted_odds_2 ?? row.odds_2)}
                   </div>
-                  <div className="text-xs text-muted-foreground">{bookNames(row.books_2)}</div>
+                  <div className="text-xs text-muted-foreground">{bookNames(booksForCountry(row.books_2, activeCountry))}</div>
                 </td>
               </tr>
             ))}
