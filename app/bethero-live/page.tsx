@@ -31,6 +31,7 @@ type Row = {
   books_2?: Book[]
   _id?: string
   parent_id?: string
+  countries?: string[]
 }
 
 function collectRows(value: unknown, rows: Row[]) {
@@ -95,8 +96,15 @@ const bookMatchesCountry = (book: Book, country: CountryFilter) => {
 const booksForCountry = (books: Book[] | undefined, country?: CountryFilter) =>
   country ? (books ?? []).filter((book) => bookMatchesCountry(book, country)) : books
 
+/** Rows sent through a country's Bet Hero filter belong to that country, whatever bookmakers they use. */
+const sentByCountryFilter = (row: Row, country: CountryFilter) => row.countries?.includes(country.code.toUpperCase()) ?? false
+
 const rowMatchesCountry = (row: Row, country: CountryFilter) =>
-  (booksForCountry(row.books_1, country)?.length ?? 0) > 0 && (booksForCountry(row.books_2, country)?.length ?? 0) > 0
+  sentByCountryFilter(row, country) ||
+  ((booksForCountry(row.books_1, country)?.length ?? 0) > 0 && (booksForCountry(row.books_2, country)?.length ?? 0) > 0)
+
+const booksToShow = (row: Row, books: Book[] | undefined, country?: CountryFilter) =>
+  country && !sentByCountryFilter(row, country) ? booksForCountry(books, country) : books
 
 const liveHref = (land?: string, q?: string) => {
   const params = new URLSearchParams()
@@ -139,7 +147,7 @@ export default async function BetHeroLivePage({ searchParams }: { searchParams: 
           <h1 className="text-balance text-2xl font-semibold text-foreground">Bet Hero live</h1>
           <p className="text-sm text-muted-foreground">
             {activeCountry
-              ? `${activeCountry.name}: begge ben hos bookmakere på landets liste. `
+              ? `${activeCountry.name}: alt Bet Hero sender via landets filter, plus rækker hvor begge ben er på landets liste. `
               : 'Alle gemte rækker, uden landefilter og uden sammenlægning. '}
             Viser {rows.length} af {all.length}.
             {snapshot ? ` Sidst opdateret ${snapshot.updatedAt.toLocaleTimeString('da-DK', { timeZone: 'Europe/Copenhagen' })}.` : ' Ingen data gemt endnu.'}
@@ -208,13 +216,13 @@ export default async function BetHeroLivePage({ searchParams }: { searchParams: 
                   <div className="text-foreground">
                     {row.bet_name_short_1 ?? row.bet_name_1} @ {formatOdds(row.adjusted_odds_1 ?? row.odds_1)}
                   </div>
-                  <div className="text-xs text-muted-foreground">{bookNames(booksForCountry(row.books_1, activeCountry))}</div>
+                  <div className="text-xs text-muted-foreground">{bookNames(booksToShow(row, row.books_1, activeCountry))}</div>
                 </td>
                 <td className="px-3 py-2">
                   <div className="text-foreground">
                     {row.bet_name_short_2 ?? row.bet_name_2} @ {formatOdds(row.adjusted_odds_2 ?? row.odds_2)}
                   </div>
-                  <div className="text-xs text-muted-foreground">{bookNames(booksForCountry(row.books_2, activeCountry))}</div>
+                  <div className="text-xs text-muted-foreground">{bookNames(booksToShow(row, row.books_2, activeCountry))}</div>
                 </td>
               </tr>
             ))}
