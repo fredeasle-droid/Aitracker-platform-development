@@ -113,7 +113,7 @@ function isStaleRow(row: StoredRow, now: number) {
   const freshUntil = freshUntilMs(row)
   return freshUntil !== null && now - freshUntil > STALE_AFTER_FRESH_MS
 }
-const MAX_STORED_ROWS = 4000
+const MAX_STORED_ROWS = 20000
 
 const rowKey = (row: StoredRow) => row._id ?? `${row.parent_id ?? row.event}|${row.market_1}|${row.bet_name_1}`
 
