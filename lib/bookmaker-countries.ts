@@ -535,4 +535,9 @@ export const BOOKMAKER_COUNTRY_SETS: { code: string; name: string; ids: string[]
       'pitaco',
     ],
   },
+  {
+    code: 'cz',
+    name: 'Tjekkiet',
+    ids: ['kingsbet', 'fortuna', 'tipsport', 'allwyn', 'betano'],
+  },
 ]
