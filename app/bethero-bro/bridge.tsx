@@ -10,7 +10,7 @@ export function Bridge() {
   const [entries, setEntries] = useState<Entry[]>([])
 
   useEffect(() => {
-    const log = (text: string, ok: boolean) => setEntries((current) => [{ time: time(), text, ok }, ...current].slice(0, 20))
+    const log = (text: string, ok: boolean) => setEntries((current) => [{ time: time(), text, ok }, ...current].slice(0, 40))
 
     async function onMessage(event: MessageEvent) {
       if (!/^https:\/\/(www\.)?betherosports\.com$/.test(event.origin)) return

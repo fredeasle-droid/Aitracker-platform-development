@@ -29,7 +29,7 @@ export function GET(request: Request) {
   const origin = resolveOrigin(request)
   const bridge = `${origin}/bethero-bro`
   const token = ingestToken()
-  const filters = Object.values(getCountryFilters())
+  const filters = Object.entries(getCountryFilters()).map(([code, id]) => ({ code: code.toUpperCase(), id }))
   const script = `// ==UserScript==
 // @name         BetTracker Bet Hero bridge
 // @match        https://betherosports.com/*
@@ -112,15 +112,15 @@ export function GET(request: Request) {
     extraStarted = true;
     const target = new URL(String(url));
     target.searchParams.set('rows', String(EXTRA_ROWS));
-    FILTERS.forEach((id) => {
+    FILTERS.forEach(({ code, id }) => {
       const message = patchFilter(patchRows(template, EXTRA_ROWS), id);
-      if (!message) { console.warn('[BetTracker] kunne ikke bygge abonnement for filter', id); return; }
+      if (!message) { console.warn('[BetTracker] kunne ikke bygge abonnement for filter', id); status(code + ' (' + id + '): kunne ikke bygge abonnement', false); return; }
       const socket = new Native(target.toString(), protocols);
       let received = 0;
       socket.addEventListener('open', () => socket.send(message));
       socket.addEventListener('message', (event) => { received++; collect(event.data); });
       socket.addEventListener('error', () => console.warn('[BetTracker] filter', id, 'fejlede'));
-      setTimeout(() => { console.log('[BetTracker] filter', id, received, 'beskeder'); status('Filter ' + id + ': ' + received + ' beskeder', received > 0); socket.close(); }, EXTRA_LISTEN_MS);
+      setTimeout(() => { console.log('[BetTracker] filter', id, received, 'beskeder'); status(code + ' (' + id + '): ' + received + ' beskeder', received > 0); socket.close(); }, EXTRA_LISTEN_MS);
     });
   };
   const captureTemplate = (data, url, protocols) => {
