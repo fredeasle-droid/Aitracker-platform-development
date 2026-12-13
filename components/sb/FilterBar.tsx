@@ -1,17 +1,11 @@
 "use client";
-import { ChevronDown, Globe, LayoutGrid, Search, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, LayoutGrid, Search, SlidersHorizontal } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SoccerBallIcon, BasketballIcon, TennisBallIcon, PuckIcon, GamepadIcon } from "./SportIcons";
 import { cn } from "@/lib/utils";
 import { BookmakerFilter } from "./BookmakerFilter";
 import { useSurebets } from "./surebets-context";
 import { useLocale } from "@/components/locale-provider";
-
-const countryLabels: Record<string, string> = {
-  da: "Land", en: "Country", sv: "Land", no: "Land", de: "Land", es: "País", br: "País", pt: "País",
-  fr: "Pays", it: "Paese", pl: "Kraj", fi: "Maa", nl: "Land", tr: "Ülke", cs: "Země", el: "Χώρα",
-  hu: "Ország", hr: "Država", sk: "Krajina", mx: "País", ar: "País", ch: "Land", at: "Land", be: "Land",
-};
 
 const chips = [
   { sport: null, label: "sbAll", icon: LayoutGrid },
@@ -23,8 +17,8 @@ const chips = [
 ] as const;
 
 export function FilterBar() {
-  const { t, locale } = useLocale();
-  const { sport, setSport, country, setCountry, countries, query, setQuery, sort, setSort, minProfit, setMinProfit } = useSurebets();
+  const { t } = useLocale();
+  const { sport, setSport, query, setQuery, sort, setSort, minProfit, setMinProfit } = useSurebets();
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -63,20 +57,6 @@ export function FilterBar() {
       </div>
       <div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
         <BookmakerFilter />
-        <label className="chip-surface relative flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-border px-3 sm:flex-none">
-          <Globe className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span className="sr-only">{countryLabels[locale]}</span>
-          <select
-            aria-label={countryLabels[locale]}
-            value={country ?? ""}
-            onChange={(event) => setCountry(event.target.value || null)}
-            className="w-full appearance-none bg-transparent py-2.5 pr-5 text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-primary-glow"
-          >
-            <option value="">{t("sbAll")}</option>
-            {countries.map((item) => <option key={item.code} value={item.code}>{item.name}</option>)}
-          </select>
-          <ChevronDown className="pointer-events-none absolute right-3 h-4 w-4 text-muted-foreground" aria-hidden="true" />
-        </label>
         <label className="chip-surface relative flex min-w-0 flex-1 items-center rounded-xl border border-border sm:flex-none">
           <span className="sr-only">{t("sorting")}</span>
           <select

@@ -1,6 +1,7 @@
 import 'server-only'
 import { getAllOpportunities, type Opportunity } from '@/lib/data'
-import { getBetHeroCatalog } from '@/lib/bethero-ingest'
+import { getBetHeroCatalog, getBetHeroMessages } from '@/lib/bethero-ingest'
+import { FILTER_BOOKMAKERS } from '@/lib/bookmaker-filter'
 import { MAX_COUNTRY_OPPORTUNITIES } from '@/lib/limits'
 import { displaySport } from '@/lib/scrapers/types'
 import { LOCAL_BOOKMAKERS, LOCAL_IDS, bookmakerKey } from '@/lib/local-bookmakers'
@@ -128,9 +129,10 @@ function toSurebet({ primary: o, alternatives, variants }: Group, now: number): 
 }
 
 export async function getSbData(hasOddsAccess = false): Promise<SbData> {
-  const [opportunities, catalog] = await Promise.all([
+  const [opportunities, catalog, feedMessages] = await Promise.all([
     getAllOpportunities(),
     getBetHeroCatalog().catch(() => []),
+    getBetHeroMessages().catch(() => []),
   ])
   const all = opportunities.filter(hasRealBookmakers)
   const now = Date.now()
@@ -152,10 +154,21 @@ export async function getSbData(hasOddsAccess = false): Promise<SbData> {
   const countries = [...countryMap].map(([code, name]) => ({ code, name })).sort((a, b) => a.name.localeCompare(b.name, 'da'))
 
   const names = new Map<string, string>(LOCAL_BOOKMAKERS.map((b) => [b.id, b.name]))
-  for (const entry of catalog) {
-    const key = bookmakerKey(entry.name)
-    if (key && !names.has(key)) names.set(key, entry.name)
+  const addName = (raw: string) => {
+    const name = raw.replace(/\s*\([^)]*\)\s*$/, '').trim()
+    const key = bookmakerKey(name)
+    if (key.length > 1 && !NOT_A_BOOKMAKER.test(name) && !names.has(key)) names.set(key, name)
   }
+  for (const entry of catalog) addName(entry.name)
+  for (const { name } of FILTER_BOOKMAKERS) addName(name)
+  const collectFeedBooks = (value: unknown) => {
+    if (Array.isArray(value)) return value.forEach(collectFeedBooks)
+    if (!value || typeof value !== 'object') return
+    const row = value as { books_1?: Array<{ name?: string }>; books_2?: Array<{ name?: string }> }
+    for (const book of [...(row.books_1 ?? []), ...(row.books_2 ?? [])]) if (book.name) addName(book.name)
+    Object.values(value).forEach(collectFeedBooks)
+  }
+  feedMessages.forEach(collectFeedBooks)
   for (const o of all) {
     for (const raw of [o.a.bookmaker, o.b.bookmaker]) {
       const key = bookmakerKey(raw)
