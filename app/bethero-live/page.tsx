@@ -69,7 +69,14 @@ const LICENCE_ALIASES: Record<string, string[]> = {
   gb: ['uk', 'england'],
 }
 
-type CountryFilter = { code: string; name: string; idSet: Set<string>; licences: Set<string> }
+type CountryFilter = {
+  code: string
+  name: string
+  idSet: Set<string>
+  licences: Set<string>
+  /** Bookmakers that have their own variant for this country, e.g. "Betano (ES)" for Spain. */
+  localVariants?: Set<string>
+}
 
 const regionNames = new Intl.DisplayNames(['da'], { type: 'region' })
 
@@ -88,11 +95,27 @@ const SITE_COUNTRIES: CountryFilter[] = Object.values(LOCALES).map(({ countryCod
 /** "Betano (PT)" is the Portuguese licence; it must not count as Betano in Denmark. */
 const licenceSuffix = (name: string) => name.match(/\(([^)]*)\)\s*$/)?.[1].trim().toLowerCase()
 
+const baseKey = (name: string) => bookmakerKey(name.replace(/\s*\([^)]*\)\s*$/, ''))
+
+/** When "Betano (ES)" exists, plain "Betano" must not count in Spain; only the Spanish variant does. */
+const withLocalVariants = (country: CountryFilter, rows: Row[]): CountryFilter => {
+  const localVariants = new Set<string>()
+  for (const row of rows) {
+    for (const book of [...(row.books_1 ?? []), ...(row.books_2 ?? [])]) {
+      const licence = book.name ? licenceSuffix(book.name) : undefined
+      if (book.name && licence && country.licences.has(licence)) localVariants.add(baseKey(book.name))
+    }
+  }
+  return { ...country, localVariants }
+}
+
 const bookMatchesCountry = (book: Book, country: CountryFilter) => {
   if (!book.name) return false
   const licence = licenceSuffix(book.name)
   if (licence) return country.licences.has(licence)
-  return country.idSet.has(bookmakerKey(book.name))
+  const key = bookmakerKey(book.name)
+  if (country.localVariants?.has(key)) return false
+  return country.idSet.has(key)
 }
 
 const booksForCountry = (books: Book[] | undefined, country?: CountryFilter) =>
@@ -138,7 +161,10 @@ export default async function BetHeroLivePage({ searchParams }: { searchParams: 
   for (const row of collected) unique.set(row._id ?? `${row.parent_id ?? row.event}|${row.market_1}|${row.bet_name_1}`, row)
   const all = [...unique.values()].sort((a, b) => Number(b.profit ?? 0) - Number(a.profit ?? 0))
 
-  const withCount = (country: CountryFilter) => ({ ...country, count: uniqueForCountry(all, country).length })
+  const withCount = (siteCountry: CountryFilter) => {
+    const country = withLocalVariants(siteCountry, all)
+    return { ...country, count: uniqueForCountry(all, country).length }
+  }
   const countryCounts = SITE_COUNTRIES.map(withCount)
   const activeCountry = countryCounts.find((country) => country.code === land)
   const countryRows = activeCountry ? uniqueForCountry(all, activeCountry) : all
