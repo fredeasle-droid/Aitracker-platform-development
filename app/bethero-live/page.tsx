@@ -124,7 +124,7 @@ const booksForCountry = (books: Book[] | undefined, country?: CountryFilter) =>
 const rowMatchesCountry = (row: Row, country: CountryFilter) =>
   (booksForCountry(row.books_1, country)?.length ?? 0) > 0 && (booksForCountry(row.books_2, country)?.length ?? 0) > 0
 
-type GroupedRow = Row & { alternatives: number }
+type GroupedRow = Row & { alternatives: Row[] }
 
 const TEAM_FILLER_WORDS = new Set(['fc', 'cf', 'cd', 'sd', 'ud', 'sc', 'ac', 'afc', 'fk', 'sk', 'bk', 'if', 'ik', 'real', 'club', 'de', 'the', 'w', 'women'])
 
@@ -165,8 +165,8 @@ const uniqueForCountry = (rows: Row[], country: CountryFilter): GroupedRow[] => 
     const teams = eventTeams(row)
     const hour = row.start ? Math.round(row.start / 3600) : 0
     const existing = groups.find((group) => group.hour === hour && sameMatch(group.teams, teams))
-    if (existing) existing.row.alternatives += 1
-    else groups.push({ teams, hour, row: { ...row, alternatives: 0 } })
+    if (existing) existing.row.alternatives.push(row)
+    else groups.push({ teams, hour, row: { ...row, alternatives: [] } })
   }
   return groups.map((group) => group.row)
 }
@@ -281,8 +281,29 @@ export default async function BetHeroLivePage({ searchParams }: { searchParams: 
                 </td>
                 <td className="px-3 py-2 text-muted-foreground">
                   {row.market_1}
-                  {'alternatives' in row && Number(row.alternatives) > 0 && (
-                    <div className="text-xs">+{Number(row.alternatives)} {Number(row.alternatives) === 1 ? 'mulighed' : 'muligheder'} på kampen</div>
+                  {'alternatives' in row && Array.isArray(row.alternatives) && row.alternatives.length > 0 && (
+                    <details className="mt-1 text-xs">
+                      <summary className="cursor-pointer font-medium text-primary">
+                        +{row.alternatives.length} {row.alternatives.length === 1 ? 'mulighed' : 'muligheder'} på kampen
+                      </summary>
+                      <ul className="mt-2 flex flex-col gap-2">
+                        {(row.alternatives as Row[]).map((alt, altIndex) => (
+                          <li key={alt._id ?? altIndex} className="flex flex-col gap-0.5 rounded-md border border-border bg-muted p-2">
+                            <span className="font-medium text-foreground">
+                              {Number(alt.profit ?? 0).toFixed(2)}% · {alt.market_1}
+                            </span>
+                            <span className="text-foreground">
+                              {alt.bet_name_short_1 ?? alt.bet_name_1} @ {formatOdds(alt.adjusted_odds_1 ?? alt.odds_1)}
+                              <span className="text-muted-foreground"> ({bookNames(booksForCountry(alt.books_1, activeCountry))})</span>
+                            </span>
+                            <span className="text-foreground">
+                              {alt.bet_name_short_2 ?? alt.bet_name_2} @ {formatOdds(alt.adjusted_odds_2 ?? alt.odds_2)}
+                              <span className="text-muted-foreground"> ({bookNames(booksForCountry(alt.books_2, activeCountry))})</span>
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
                   )}
                 </td>
                 <td className="px-3 py-2">
