@@ -1,7 +1,7 @@
 import 'server-only'
 import { createHash } from 'node:crypto'
 import { getBetHeroMessages } from '@/lib/bethero-ingest'
-import { SITE_COUNTRIES, booksForCountry, rowMatchesCountry, uniqueBetHeroRows, type BetHeroRow } from '@/lib/bethero-rows'
+import { SITE_COUNTRIES, booksForCountry, rowsForCountry, uniqueBetHeroRows, type BetHeroRow } from '@/lib/bethero-rows'
 import { EMMA_DEFAULTS, stakeFor, type EmmaCountry } from '@/lib/emma/config'
 
 export type EmmaLeg = {
@@ -164,7 +164,7 @@ export async function getEmmaSurebets(query: EmmaQuery) {
   const now = Date.now()
   const site = SITE_COUNTRIES.find((entry) => entry.code === query.country.code)
   const messages = await getBetHeroMessages().catch(() => [])
-  const rows = uniqueBetHeroRows(messages).filter((row) => (site ? rowMatchesCountry(row, site) : false))
+  const rows = site ? rowsForCountry(uniqueBetHeroRows(messages), site) : []
 
   const minProfit = query.minProfitPct ?? EMMA_DEFAULTS.minProfitPct
   const items = rows

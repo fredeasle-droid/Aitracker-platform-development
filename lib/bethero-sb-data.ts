@@ -1,6 +1,6 @@
 import 'server-only'
 import { getBetHeroMessages } from '@/lib/bethero-ingest'
-import { SITE_COUNTRIES, booksForCountry, rowMatchesCountry, uniqueBetHeroRows, type BetHeroBook, type BetHeroRow, type CountryFilter } from '@/lib/bethero-rows'
+import { SITE_COUNTRIES, booksForCountry, rowsForCountry, uniqueBetHeroRows, type BetHeroBook, type BetHeroRow, type CountryFilter } from '@/lib/bethero-rows'
 import { LOCAL_IDS, bookmakerKey } from '@/lib/local-bookmakers'
 import { displaySport } from '@/lib/scrapers/types'
 import { surebetProfitPct, type BookmakerInfo, type Leg, type Surebet, type SurebetVariant } from '@/components/sb/data'
@@ -114,7 +114,7 @@ export async function getBetHeroCountrySbData(
   const now = Date.now()
 
   const perCountry = SITE_COUNTRIES.map((country) => {
-    const rows = allRows.filter((row) => rowMatchesCountry(row, country))
+    const rows = rowsForCountry(allRows, country)
     const surebets = rows.map((row) => toSurebet(row, country, now)).filter((bet): bet is Surebet => bet !== null)
     return { country, rows, surebets }
   })

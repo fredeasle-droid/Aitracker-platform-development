@@ -45,7 +45,9 @@ export function uniqueBetHeroRows(messages: unknown[]): BetHeroRow[] {
   collectRows(messages, collected)
   const unique = new Map<string, BetHeroRow>()
   for (const row of collected) unique.set(row._id ?? `${row.parent_id ?? row.event}|${row.market_1}|${row.bet_name_1}`, row)
-  return [...unique.values()].sort((a, b) => Number(b.profit ?? 0) - Number(a.profit ?? 0))
+  const rows = [...unique.values()].sort((a, b) => Number(b.profit ?? 0) - Number(a.profit ?? 0))
+  rememberLicensedBrands(rows)
+  return rows
 }
 
 const LICENCE_ALIASES: Record<string, string[]> = {
@@ -96,7 +98,45 @@ const bookMatchesCountry = (book: BetHeroBook, country: CountryFilter) => {
   if (!book.name) return false
   const licence = licenceSuffix(book.name)
   if (licence) return country.licences.has(licence)
-  return country.idSet.has(bookmakerKey(book.name))
+  const key = bookmakerKey(book.name)
+  // When Bet Hero lists "Betano (DK)", the plain "Betano" is another licence (usually .com) and not the Danish one.
+  if (licensedBrands.get(country.code)?.has(key)) return false
+  return country.idSet.has(key)
+  }
+
+/** Brands that Bet Hero lists with a licence suffix per site country, taken from the latest feed. */
+let licensedBrands = new Map<string, Set<string>>()
+
+function rememberLicensedBrands(rows: BetHeroRow[]) {
+  const next = new Map<string, Set<string>>()
+  for (const row of rows) {
+    for (const book of [...(row.books_1 ?? []), ...(row.books_2 ?? [])]) {
+      const licence = book.name && licenceSuffix(book.name)
+      if (!licence) continue
+      for (const country of SITE_COUNTRIES) {
+        if (!country.licences.has(licence)) continue
+        const brands = next.get(country.code) ?? new Set<string>()
+        brands.add(bookmakerKey(book.name!))
+        next.set(country.code, brands)
+      }
+    }
+  }
+  licensedBrands = next
+}
+
+/**
+ * Bet Hero splits one bet into several rows, one per group of bookmakers with the same odds.
+ * Within a country those are the same surebet, so only the most profitable row is kept.
+ */
+export const rowsForCountry = (rows: BetHeroRow[], country: CountryFilter) => {
+  const best = new Map<string, BetHeroRow>()
+  for (const row of rows) {
+    if (!rowMatchesCountry(row, country)) continue
+    const key = [row.parent_id ?? row.event, row.market_1, row.bet_name_1, row.bet_name_2].join('|')
+    const current = best.get(key)
+    if (!current || Number(row.profit ?? 0) > Number(current.profit ?? 0)) best.set(key, row)
+  }
+  return [...best.values()].sort((a, b) => Number(b.profit ?? 0) - Number(a.profit ?? 0))
 }
 
 export const booksForCountry = (books: BetHeroBook[] | undefined, country?: CountryFilter) =>

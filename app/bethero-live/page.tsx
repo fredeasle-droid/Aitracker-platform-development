@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { getBetHeroMessages, getBetHeroSnapshot } from '@/lib/bethero-ingest'
-import { SITE_COUNTRIES, booksForCountry, rowMatchesCountry, uniqueBetHeroRows, type BetHeroBook as Book, type CountryFilter } from '@/lib/bethero-rows'
+import { SITE_COUNTRIES, booksForCountry, rowsForCountry, uniqueBetHeroRows, type BetHeroBook as Book } from '@/lib/bethero-rows'
 import { AutoRefresh } from './auto-refresh'
 
 export const dynamic = 'force-dynamic'
@@ -26,10 +26,10 @@ export default async function BetHeroLivePage({ searchParams }: { searchParams: 
 
   const all = uniqueBetHeroRows(messages)
 
-  const withCount = (country: CountryFilter) => ({ ...country, count: all.filter((row) => rowMatchesCountry(row, country)).length })
-  const countryCounts = SITE_COUNTRIES.map(withCount)
+  const perCountry = SITE_COUNTRIES.map((country) => ({ country, rows: rowsForCountry(all, country) }))
+  const countryCounts = perCountry.map(({ country, rows }) => ({ ...country, count: rows.length }))
   const activeCountry = countryCounts.find((country) => country.code === land)
-  const countryRows = activeCountry ? all.filter((row) => rowMatchesCountry(row, activeCountry)) : all
+  const countryRows = perCountry.find(({ country }) => country.code === land)?.rows ?? all
 
   const needle = q?.trim().toLowerCase()
   const rows = needle
