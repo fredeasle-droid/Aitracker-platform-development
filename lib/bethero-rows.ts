@@ -27,6 +27,7 @@ export type BetHeroRow = {
   seenAt?: number
   _id?: string
   parent_id?: string
+  filter?: string
 }
 
 function collectRows(value: unknown, rows: BetHeroRow[]) {
@@ -46,6 +47,20 @@ export function uniqueBetHeroRows(messages: unknown[]): BetHeroRow[] {
   const unique = new Map<string, BetHeroRow>()
   for (const row of collected) unique.set(row._id ?? `${row.parent_id ?? row.event}|${row.market_1}|${row.bet_name_1}`, row)
   return [...unique.values()].sort((a, b) => Number(b.profit ?? 0) - Number(a.profit ?? 0))
+}
+
+/** Rows grouped by the Bet Hero filter they arrived on; rows without a filter are listed under "". */
+export function betHeroRowsByFilter(messages: unknown[]): Map<string, BetHeroRow[]> {
+  const collected: BetHeroRow[] = []
+  collectRows(messages, collected)
+  const groups = new Map<string, Map<string, BetHeroRow>>()
+  for (const row of collected) {
+    const filter = row.filter ?? ''
+    const group = groups.get(filter) ?? new Map<string, BetHeroRow>()
+    group.set(row._id ?? `${row.parent_id ?? row.event}|${row.market_1}|${row.bet_name_1}`, row)
+    groups.set(filter, group)
+  }
+  return new Map([...groups].map(([filter, group]) => [filter, [...group.values()].sort((a, b) => Number(b.profit ?? 0) - Number(a.profit ?? 0))]))
 }
 
 const LICENCE_ALIASES: Record<string, string[]> = {

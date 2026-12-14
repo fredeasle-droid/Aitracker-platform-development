@@ -32,7 +32,7 @@ export function GET(request: Request) {
   const filters = Object.entries(getCountryFilters()).map(([code, id]) => ({ code: code.toUpperCase(), id }))
   const script = `// ==UserScript==
 // @name         BetTracker Bet Hero bridge
-// @version      1.${filters.length}
+// @version      3.${filters.length}
 // @updateURL    ${origin}/api/bethero/userscript
 // @downloadURL  ${origin}/api/bethero/userscript
 // @match        https://betherosports.com/*
@@ -44,8 +44,9 @@ export function GET(request: Request) {
   const TOKEN = ${JSON.stringify(token)};
   const FILTERS = ${JSON.stringify(filters)};
   const EXTRA_ROWS = ${COUNTRY_ROWS};
-  const EXTRA_LISTEN_MS = 12000;
-  const MAX = 300;
+  const MAX_BATCH_CHARS = 3000000;
+  const RECONNECT_MS = 3000;
+  const STATUS_MS = 30000;
   const encoder = new TextEncoder();
   let popup = null;
   let pending = [];
@@ -74,12 +75,16 @@ export function GET(request: Request) {
     if (!pending.length && !pendingCatalog.length) return;
     open();
     if (popup && !popup.closed) {
-      popup.postMessage({ type: 'bettracker', token: TOKEN, messages: pending.splice(0, MAX), catalog: pendingCatalog.splice(0) }, new URL(BRIDGE).origin);
+      let size = 0;
+      let count = 0;
+      while (count < pending.length && (count === 0 || size + (pending[count].b64 || pending[count].text || '').length < MAX_BATCH_CHARS)) { size += (pending[count].b64 || pending[count].text || '').length; count++; }
+      popup.postMessage({ type: 'bettracker', token: TOKEN, messages: pending.splice(0, count), catalog: pendingCatalog.splice(0) }, new URL(BRIDGE).origin);
       if (pending.length) scheduleSend();
     }
   };
-  const scheduleSend = () => { clearTimeout(flushTimer); flushTimer = setTimeout(send, 5000); };
-  const collect = (raw) => { Promise.resolve(raw instanceof Blob ? raw.arrayBuffer() : raw).then(data => pending.push(typeof data === 'string' ? { text: data } : { b64: toB64(data) })).then(scheduleSend); };
+  const scheduleSend = () => { clearTimeout(flushTimer); flushTimer = setTimeout(send, 2000); };
+  let queue = Promise.resolve();
+  const collect = (raw, country, sub) => { queue = queue.then(() => raw instanceof Blob ? raw.arrayBuffer() : raw).then((data) => { pending.push(Object.assign(typeof data === 'string' ? { text: data } : { b64: toB64(data) }, { country, sub })); }).then(scheduleSend); };
   const concat = (parts) => { const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0)); let offset = 0; for (const part of parts) { out.set(part, offset); offset += part.length; } return out; };
   const findBytes = (haystack, needle) => { outer: for (let i = 0; i <= haystack.length - needle.length; i++) { for (let j = 0; j < needle.length; j++) if (haystack[i + j] !== needle[j]) continue outer; return i; } return -1; };
   const FILTERS_KEY = [0xa7, ...encoder.encode('filters')];
@@ -118,12 +123,17 @@ export function GET(request: Request) {
     FILTERS.forEach(({ code, id }) => {
       const message = patchFilter(patchRows(template, EXTRA_ROWS), id);
       if (!message) { console.warn('[BetTracker] kunne ikke bygge abonnement for filter', id); status(code + ' (' + id + '): kunne ikke bygge abonnement', false); return; }
-      const socket = new Native(target.toString(), protocols);
       let received = 0;
-      socket.addEventListener('open', () => socket.send(message));
-      socket.addEventListener('message', (event) => { received++; collect(event.data); });
-      socket.addEventListener('error', () => console.warn('[BetTracker] filter', id, 'fejlede'));
-      setTimeout(() => { console.log('[BetTracker] filter', id, received, 'beskeder'); status(code + ' (' + id + '): ' + received + ' beskeder', received > 0); socket.close(); }, EXTRA_LISTEN_MS);
+      const connect = () => {
+        const sub = Date.now();
+        const socket = new Native(target.toString(), protocols);
+        socket.addEventListener('open', () => socket.send(message));
+        socket.addEventListener('message', (event) => { received++; collect(event.data, code.toLowerCase(), sub); });
+        socket.addEventListener('error', () => console.warn('[BetTracker] filter', id, 'fejlede'));
+        socket.addEventListener('close', () => { status(code + ' (' + id + '): forbindelse lukket, forbinder igen', false); setTimeout(connect, RECONNECT_MS); });
+      };
+      connect();
+      setInterval(() => status(code + ' (' + id + '): ' + received + ' beskeder i alt', received > 0), STATUS_MS);
     });
   };
   const captureTemplate = (data, url, protocols) => {
@@ -143,10 +153,9 @@ export function GET(request: Request) {
       if (!String(url).includes('/ws/surebets')) return;
       const nativeSend = this.send.bind(this);
       this.send = (data) => { captureTemplate(data, url, protocols); return nativeSend(data); };
-      this.addEventListener('message', (event) => collect(event.data));
     }
   };
-  setInterval(() => { if (location.pathname.includes('/arbitrage')) location.reload(); }, 60000);
+  setInterval(() => { if (location.pathname.includes('/arbitrage')) location.reload(); }, 30 * 60000);
   setTimeout(open, 2500);
 })();
 `

@@ -32,7 +32,7 @@ export async function POST(request: Request) {
   if (!Array.isArray(body.messages)) return reply('Mangler beskeder', 400)
 
   try {
-    const { rowCount, summary } = await saveBetHeroSnapshot(body.messages.slice(0, 200) as BrowserMessage[])
+    const { rowCount, summary } = await saveBetHeroSnapshot(body.messages.slice(0, 2000) as BrowserMessage[])
     const catalog = Array.isArray(body.catalog) ? body.catalog.filter((entry): entry is BetHeroCatalogEntry => Boolean(entry && typeof entry === 'object' && typeof (entry as BetHeroCatalogEntry).name === 'string')) : []
     if (catalog.length) await saveBetHeroCatalog(catalog)
     await recordBetHeroStatus(`OK (fra browser): ${summary}`)
