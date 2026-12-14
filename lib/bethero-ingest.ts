@@ -98,7 +98,6 @@ type StoredRow = {
   fresh_until?: number
 }
 
-const ROW_TTL_MS = 3 * 60 * 60_000
 // Bet Hero keeps re-sending rows that still exist (each one is fresh for about a minute),
 // so a row that has not been refreshed for this long has vanished from Bet Hero.
 const STALE_AFTER_FRESH_MS = 2 * 60_000
@@ -113,7 +112,6 @@ function isStaleRow(row: StoredRow, now: number) {
   const freshUntil = freshUntilMs(row)
   return freshUntil !== null && now - freshUntil > STALE_AFTER_FRESH_MS
 }
-const MAX_STORED_ROWS = 1500
 const FULL_LIST_MIN_ROWS = 25
 
 const rowKey = (row: StoredRow) => row._id ?? `${row.parent_id ?? row.event}|${row.market_1}|${row.bet_name_1}`
@@ -163,10 +161,10 @@ export async function saveBetHeroMessages(messages: unknown[]) {
 
   for (const [key, row] of state) {
     const kickedOff = !row.start || row.start * 1000 < now
-    if (row.live || kickedOff || isStaleRow(row, now) || now - (row.seenAt ?? now) > ROW_TTL_MS) state.delete(key)
+    if (row.live || kickedOff || isStaleRow(row, now)) state.delete(key)
   }
 
-  const rows = [...state.values()].sort((a, b) => Number(b.profit ?? 0) - Number(a.profit ?? 0)).slice(0, MAX_STORED_ROWS)
+  const rows = [...state.values()].sort((a, b) => Number(b.profit ?? 0) - Number(a.profit ?? 0))
   const lastTotal = [...messages].reverse().find((message) => message && typeof message === 'object' && !Array.isArray(message) && 'total' in message)
   const stored: unknown[] = lastTotal ? [rows, lastTotal] : [rows]
   const top = rows[0] ? `, højeste ${Number(rows[0].profit).toFixed(1)}%` : ''
