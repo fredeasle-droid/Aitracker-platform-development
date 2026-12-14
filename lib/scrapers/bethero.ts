@@ -146,3 +146,26 @@ export async function fetchBetHeroAllMessages(cookie: string) {
   }
   return results.flat()
 }
+
+/** One complete list per country filter. A filter whose connection fails is left out so its previous list stays. */
+export async function fetchBetHeroFilterLists(cookie: string) {
+  const entries = Object.entries(getCountryFilters())
+  const lists: { code: string; messages: unknown[] }[] = []
+  let sessionError: BetHeroSessionError | null = null
+  for (let i = 0; i < entries.length; i += 4) {
+    const batch = entries.slice(i, i + 4)
+    const results = await Promise.all(
+      batch.map(([code, filterId]) =>
+        fetchBetHeroMessages(cookie, { filterId, rows: COUNTRY_ROWS })
+          .then((messages) => ({ code, messages }))
+          .catch((error) => {
+            if (error instanceof BetHeroSessionError) sessionError = error
+            return null
+          }),
+      ),
+    )
+    for (const result of results) if (result && result.messages.some(hasRows)) lists.push(result)
+  }
+  if (lists.length === 0 && sessionError) throw sessionError
+  return lists
+}

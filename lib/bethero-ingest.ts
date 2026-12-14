@@ -2,10 +2,11 @@ import 'server-only'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { zstdDecompressSync } from 'node:zlib'
 import { decode as decodeMsgpack } from '@msgpack/msgpack'
-import { eq } from 'drizzle-orm'
+import { eq, inArray } from 'drizzle-orm'
 import { sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { sourceSnapshots } from '@/lib/db/schema'
+import { getCountryFilters } from '@/lib/scrapers/bethero'
 
 export const BETHERO_SNAPSHOT_SOURCE = 'bethero'
 export const BETHERO_CATALOG_SOURCE = 'bethero-catalog'
@@ -68,8 +69,10 @@ export function firstRows(messages: unknown[], limit = 2) {
   return rows
 }
 
-export async function saveBetHeroSnapshot(rawMessages: BrowserMessage[]) {
-  return saveBetHeroMessages(rawMessages.map(decodeBrowserMessage))
+export type BrowserFilterList = { code: string; messages: BrowserMessage[] }
+
+export async function saveBetHeroBrowserLists(lists: BrowserFilterList[]) {
+  return saveBetHeroFilterLists(lists.map((list) => ({ code: list.code, messages: list.messages.map(decodeBrowserMessage) })))
 }
 
 export async function saveBetHeroCatalog(entries: BetHeroCatalogEntry[]) {
@@ -92,43 +95,23 @@ type StoredRow = {
   market_1?: string
   bet_name_1?: string
   profit?: number
-  start?: number
-  live?: boolean
-  seenAt?: number
-  fresh_until?: number
 }
 
-// Bet Hero keeps re-sending rows that still exist (each one is fresh for about a minute),
-// so a row that has not been refreshed for this long has vanished from Bet Hero.
-const STALE_AFTER_FRESH_MS = 2 * 60_000
+export type FilterList = { code: string; messages: unknown[] }
 
-function freshUntilMs(row: StoredRow) {
-  const value = Number(row.fresh_until)
-  if (!Number.isFinite(value) || value <= 0) return null
-  return value > 1e12 ? value : value * 1000
-}
-
-function isStaleRow(row: StoredRow, now: number) {
-  const freshUntil = freshUntilMs(row)
-  return freshUntil !== null && now - freshUntil > STALE_AFTER_FRESH_MS
-}
-const FULL_LIST_MIN_ROWS = 25
+const FILTER_SOURCE_PREFIX = 'bethero-filter:'
+const filterSource = (code: string) => `${FILTER_SOURCE_PREFIX}${code}`
+const configuredCodes = () => Object.keys(getCountryFilters()).map((code) => code.toLowerCase())
 
 const rowKey = (row: StoredRow) => row._id ?? `${row.parent_id ?? row.event}|${row.market_1}|${row.bet_name_1}`
 
-// Bet Hero only sends a row when it changes and announces removals in `gone`,
-// so the current state has to be rebuilt from every message, not just the latest ones.
-function applyMessage(state: Map<string, StoredRow>, message: unknown, now: number, touched?: Set<string>) {
+function applyMessage(state: Map<string, StoredRow>, message: unknown) {
   if (Array.isArray(message)) {
     for (const item of message) {
-      if (Array.isArray(item)) applyMessage(state, item, now, touched)
+      if (Array.isArray(item)) applyMessage(state, item)
       else if (item && typeof item === 'object') {
         const row = item as StoredRow
-        if (typeof row.event === 'string' && row.books_1) {
-          const key = rowKey(row)
-          state.set(key, { ...row, seenAt: row.seenAt ?? now })
-          touched?.add(key)
-        }
+        if (typeof row.event === 'string' && row.books_1) state.set(rowKey(row), row)
       }
     }
   } else if (message && typeof message === 'object') {
@@ -137,45 +120,42 @@ function applyMessage(state: Map<string, StoredRow>, message: unknown, now: numb
   }
 }
 
-export async function saveBetHeroMessages(messages: unknown[]) {
-  const [existing] = await db.select({ payload: sourceSnapshots.payload, updatedAt: sourceSnapshots.updatedAt }).from(sourceSnapshots).where(eq(sourceSnapshots.source, BETHERO_SNAPSHOT_SOURCE)).limit(1)
-  let previous: unknown[] = []
-  try {
-    if (existing?.payload) previous = JSON.parse(existing.payload) as unknown[]
-  } catch {}
+async function upsertSnapshot(source: string, payload: string, summary: string, rowCount: number) {
+  const values = { payload, summary, rowCount, updatedAt: new Date() }
+  await db.insert(sourceSnapshots).values({ source, ...values }).onConflictDoUpdate({ target: sourceSnapshots.source, set: values })
+}
 
-  const now = Date.now()
-  const state = new Map<string, StoredRow>()
-  for (const message of previous) applyMessage(state, message, existing?.updatedAt.getTime() ?? now)
-  const before = state.size
-  const touched = new Set<string>()
-  for (const message of messages) applyMessage(state, message, now, touched)
-
-  // The feed is sorted by profit, so a full list (many rows in one batch) must contain every
-  // stored row at or above its lowest profit. Anything missing from it is gone from Bet Hero,
-  // even when no `gone` message arrived.
-  if (touched.size >= FULL_LIST_MIN_ROWS) {
-    const lowest = Math.min(...[...touched].map((key) => Number(state.get(key)?.profit ?? Infinity)))
-    for (const [key, row] of state) if (!touched.has(key) && Number(row.profit ?? 0) >= lowest) state.delete(key)
+// Each filter's list fully replaces what we had for that filter, so we show exactly what Bet Hero shows now.
+// A filter that returned nothing this round (connection failed) keeps its previous list until the next round.
+export async function saveBetHeroFilterLists(lists: FilterList[]) {
+  const known = new Set(configuredCodes())
+  const saved: string[] = []
+  for (const list of lists) {
+    const code = list.code.toLowerCase()
+    if (!known.has(code) || list.messages.length === 0) continue
+    const state = new Map<string, StoredRow>()
+    for (const message of list.messages) applyMessage(state, message)
+    const rows = [...state.values()]
+    await upsertSnapshot(filterSource(code), JSON.stringify(rows, jsonSafe), `${code.toUpperCase()}: ${rows.length} rækker`, rows.length)
+    saved.push(`${code.toUpperCase()} ${rows.length}`)
   }
-
-  for (const [key, row] of state) {
-    const kickedOff = !row.start || row.start * 1000 < now
-    if (row.live || kickedOff || isStaleRow(row, now)) state.delete(key)
-  }
-
-  const rows = [...state.values()].sort((a, b) => Number(b.profit ?? 0) - Number(a.profit ?? 0))
-  const lastTotal = [...messages].reverse().find((message) => message && typeof message === 'object' && !Array.isArray(message) && 'total' in message)
-  const stored: unknown[] = lastTotal ? [rows, lastTotal] : [rows]
-  const top = rows[0] ? `, højeste ${Number(rows[0].profit).toFixed(1)}%` : ''
-  const summary = `Bet Hero: ${rows.length} rækker gemt (${messages.length} nye beskeder, før ${before})${top}`
-  const payload = JSON.stringify(stored, jsonSafe)
-  const values = { payload, summary, rowCount: rows.length, updatedAt: new Date() }
-  await db
-    .insert(sourceSnapshots)
-    .values({ source: BETHERO_SNAPSHOT_SOURCE, ...values })
-    .onConflictDoUpdate({ target: sourceSnapshots.source, set: values })
+  const rows = await readFilterRows()
+  const summary = `Bet Hero: ${rows.length} rækker i alt (opdateret: ${saved.join(', ') || 'ingen'})`
+  await upsertSnapshot(BETHERO_SNAPSHOT_SOURCE, '[]', summary, rows.length)
   return { rowCount: rows.length, summary }
+}
+
+async function readFilterRows() {
+  const codes = configuredCodes()
+  if (codes.length === 0) return []
+  const snapshots = await db.select({ payload: sourceSnapshots.payload }).from(sourceSnapshots).where(inArray(sourceSnapshots.source, codes.map(filterSource)))
+  const merged = new Map<string, StoredRow>()
+  for (const snapshot of snapshots) {
+    try {
+      for (const row of JSON.parse(snapshot.payload) as StoredRow[]) merged.set(rowKey(row), row)
+    } catch {}
+  }
+  return [...merged.values()].sort((a, b) => Number(b.profit ?? 0) - Number(a.profit ?? 0))
 }
 
 export async function getBetHeroSnapshotAgeMs() {
@@ -183,25 +163,14 @@ export async function getBetHeroSnapshotAgeMs() {
   return row ? Date.now() - row.updatedAt.getTime() : Number.POSITIVE_INFINITY
 }
 
-export async function getBetHeroMessages() {
-  const [row] = await db.select({ payload: sourceSnapshots.payload }).from(sourceSnapshots).where(eq(sourceSnapshots.source, BETHERO_SNAPSHOT_SOURCE)).limit(1)
-  if (!row) return []
-  try {
-    const messages = JSON.parse(row.payload) as unknown[]
-    const now = Date.now()
-    return messages.map((message, index) => (index === 0 && Array.isArray(message) ? (message as StoredRow[]).filter((item) => !isStaleRow(item, now)) : message))
-  } catch {
-    return []
-  }
+export async function getBetHeroMessages(): Promise<unknown[]> {
+  return [await readFilterRows()]
 }
 
 export async function getBetHeroSnapshot() {
   const [row] = await db.select().from(sourceSnapshots).where(eq(sourceSnapshots.source, BETHERO_SNAPSHOT_SOURCE)).limit(1)
   if (!row) return null
-  let messages: unknown[] = []
-  try {
-    messages = JSON.parse(row.payload) as unknown[]
-  } catch {}
+  const messages = await getBetHeroMessages()
   return { updatedAt: row.updatedAt, summary: row.summary, rowCount: row.rowCount, sample: JSON.stringify(firstRows(messages), jsonSafe, 1).slice(0, 2500) }
 }
 
