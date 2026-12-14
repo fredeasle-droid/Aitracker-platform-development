@@ -32,6 +32,9 @@ export function GET(request: Request) {
   const filters = Object.entries(getCountryFilters()).map(([code, id]) => ({ code: code.toUpperCase(), id }))
   const script = `// ==UserScript==
 // @name         BetTracker Bet Hero bridge
+// @version      1.${filters.length}
+// @updateURL    ${origin}/api/bethero/userscript
+// @downloadURL  ${origin}/api/bethero/userscript
 // @match        https://betherosports.com/*
 // @run-at       document-start
 // @grant        none
