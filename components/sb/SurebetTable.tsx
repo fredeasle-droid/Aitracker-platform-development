@@ -328,7 +328,7 @@ function ListHeader({ count }: { count: number }) {
       </div>
       {!allOn && selected.length > 0 && (
         <div className="row-enter mt-2 flex items-center gap-2 text-[12px] font-semibold text-muted-foreground">
-          {t("sbBookmakersN", { n: selected.length })} / {bookmakers.length}
+          {t("sbBookmakersN", { n: selected.length })}
           <button onClick={selectAll} className="rounded-md px-1.5 py-0.5 text-primary-glow hover:underline">
             {t("sbReset")}
           </button>
