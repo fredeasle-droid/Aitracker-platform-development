@@ -11,6 +11,7 @@ import { GlobalHeader } from '@/components/site/global-header'
 import { getAlertPanelData } from '@/lib/alert-panel-data'
 import { getBetHeroCountrySbData } from '@/lib/bethero-sb-data'
 import { AutoRefresh } from '@/app/bethero-live/auto-refresh'
+import { CountryTabs } from './country-tabs'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Bet Hero surebets', robots: { index: false, follow: false } }
@@ -19,7 +20,7 @@ export default async function BetHeroSurebetsPage({ searchParams }: { searchPara
   const { land } = await searchParams
   const [hasOddsAccess, alerts] = await Promise.all([getHasOddsAccess(), getAlertPanelData()])
   const data = await getBetHeroCountrySbData(land?.toLowerCase() || 'dk', hasOddsAccess)
-  const countryName = data.countries[0]?.name ?? 'Danmark'
+  const countryName = data.selected === 'alle' ? 'alle lande' : (data.countries[0]?.name ?? 'Danmark')
 
   return (
     <SurebetsProvider data={data} hasOddsAccess={hasOddsAccess}>
@@ -34,8 +35,11 @@ export default async function BetHeroSurebetsPage({ searchParams }: { searchPara
             </div>
             <div className="relative grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_260px]">
               <div className="min-w-0 space-y-4">
+                <CountryTabs counts={data.counts} selected={data.selected} />
                 <p className="text-pretty text-sm text-muted-foreground lg:ml-1">
-                  {`Bet Hero, ${countryName}: ${data.total} surebets hvor begge ben er hos bookmakere med licens i ${countryName}. Alle vises, ingen grænse.`}
+                  {data.selected === 'alle'
+                    ? `Bet Hero, alle lande: ${data.total} surebets. Hver surebet vises under hvert land, hvor begge ben er hos licenserede bookmakere. Ingen grænse.`
+                    : `Bet Hero, ${countryName}: ${data.total} surebets hvor begge ben er hos bookmakere med licens i ${countryName}. Alle vises, ingen grænse.`}
                 </p>
                 <div className="lg:ml-0.5">
                   <FilterBar />

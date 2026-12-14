@@ -53,7 +53,7 @@ function toSurebet(row: BetHeroRow, country: CountryFilter, now: number): Surebe
   const pick1 = row.bet_name_short_1 ?? row.bet_name_1 ?? ''
   const pick2 = row.bet_name_short_2 ?? row.bet_name_2 ?? ''
   const profitPct = surebetProfitPct([odds1, odds2])
-  const baseId = numericId(row._id ?? `${row.event}|${row.market_1}|${pick1}`)
+  const baseId = numericId(`${country.code}|${row._id ?? `${row.event}|${row.market_1}|${pick1}`}`)
 
   const variants: SurebetVariant[] = []
   for (const a of ids1) {
@@ -99,23 +99,47 @@ function toSurebet(row: BetHeroRow, country: CountryFilter, now: number): Surebe
   }
 }
 
-/** Every BetHero surebet where both legs are at bookmakers licensed in the country; no row limit. */
-export async function getBetHeroCountrySbData(code: string, hasOddsAccess = false): Promise<SbData & { total: number }> {
-  const country = SITE_COUNTRIES.find((c) => c.code === code) ?? SITE_COUNTRIES.find((c) => c.code === 'dk')!
+export type BetHeroCountryCount = { code: string; name: string; count: number }
+
+/**
+ * Every BetHero surebet where both legs are at bookmakers licensed in the country; no row limit.
+ * `code` "alle" combines every site country, listing a surebet once per country it qualifies for.
+ */
+export async function getBetHeroCountrySbData(
+  code: string,
+  hasOddsAccess = false,
+): Promise<SbData & { total: number; selected: string; counts: BetHeroCountryCount[] }> {
   const messages = await getBetHeroMessages().catch(() => [])
-  const rows = uniqueBetHeroRows(messages).filter((row) => rowMatchesCountry(row, country))
+  const allRows = uniqueBetHeroRows(messages)
   const now = Date.now()
-  const surebets = rows.map((row) => toSurebet(row, country, now)).filter((bet): bet is Surebet => bet !== null)
+
+  const perCountry = SITE_COUNTRIES.map((country) => {
+    const rows = allRows.filter((row) => rowMatchesCountry(row, country))
+    const surebets = rows.map((row) => toSurebet(row, country, now)).filter((bet): bet is Surebet => bet !== null)
+    return { country, rows, surebets }
+  })
+  const counts = perCountry
+    .map(({ country, surebets }) => ({ code: country.code, name: country.name, count: surebets.length }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'da'))
+
+  const selected = code === 'alle' ? 'alle' : (perCountry.find((entry) => entry.country.code === code) ? code : 'dk')
+  const chosen = selected === 'alle' ? perCountry : perCountry.filter((entry) => entry.country.code === selected)
+  const surebets = chosen.flatMap((entry) => entry.surebets)
 
   const names = new Map<string, string>()
-  for (const row of rows) {
-    for (const book of [...(booksForCountry(row.books_1, country) ?? []), ...(booksForCountry(row.books_2, country) ?? [])]) {
-      const id = bookmakerKey(book.name ?? '')
-      if (id.length > 1 && !names.has(id)) names.set(id, (book.name ?? id).replace(/\s*\([^)]*\)\s*$/, '').trim())
+  const localIds = new Set<string>()
+  for (const { country, rows } of chosen) {
+    for (const row of rows) {
+      for (const book of [...(booksForCountry(row.books_1, country) ?? []), ...(booksForCountry(row.books_2, country) ?? [])]) {
+        const id = bookmakerKey(book.name ?? '')
+        if (id.length < 2) continue
+        if (!names.has(id)) names.set(id, (book.name ?? id).replace(/\s*\([^)]*\)\s*$/, '').trim())
+        if (country.idSet.has(id)) localIds.add(id)
+      }
     }
   }
   const bookmakers: BookmakerInfo[] = [...names]
-    .map(([id, name]) => ({ id, name, category: LOCAL_IDS.has(id) || country.idSet.has(id) ? 'local' : 'other' }) as BookmakerInfo)
+    .map(([id, name]) => ({ id, name, category: LOCAL_IDS.has(id) || localIds.has(id) ? 'local' : 'other' }) as BookmakerInfo)
     .sort((a, b) => a.name.localeCompare(b.name, 'da'))
 
   const sportCounts = new Map<string, number>()
@@ -124,6 +148,8 @@ export async function getBetHeroCountrySbData(code: string, hasOddsAccess = fals
 
   return {
     total: surebets.length,
+    selected,
+    counts,
     surebets: hasOddsAccess
       ? surebets
       : surebets.map((bet) => ({
@@ -135,7 +161,7 @@ export async function getBetHeroCountrySbData(code: string, hasOddsAccess = fals
         })),
     bookmakers,
     sports: [...sportCounts].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count),
-    countries: [{ code: country.code, name: country.name }],
+    countries: chosen.map(({ country }) => ({ code: country.code, name: country.name })),
     lastScanSec: fresh[0] ? Math.max(1, Math.floor((now - fresh[0].foundAt) / 1000)) : null,
     trend: fresh.slice(0, 12).reverse().map((bet) => bet.profitPct),
   }
