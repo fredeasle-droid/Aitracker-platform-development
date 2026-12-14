@@ -32,7 +32,7 @@ export function GET(request: Request) {
   const filters = Object.entries(getCountryFilters()).map(([code, id]) => ({ code: code.toUpperCase(), id }))
   const script = `// ==UserScript==
 // @name         BetTracker Bet Hero bridge
-// @version      2.${filters.length}
+// @version      3.${filters.length}
 // @updateURL    ${origin}/api/bethero/userscript
 // @downloadURL  ${origin}/api/bethero/userscript
 // @match        https://betherosports.com/*
@@ -45,7 +45,7 @@ export function GET(request: Request) {
   const FILTERS = ${JSON.stringify(filters)};
   const EXTRA_ROWS = ${COUNTRY_ROWS};
   const EXTRA_LISTEN_MS = 12000;
-  const MAX = 300;
+  const MAX = 2000;
   const encoder = new TextEncoder();
   let popup = null;
   let pending = [];
@@ -106,9 +106,10 @@ export function GET(request: Request) {
     if (at < 0) return bytes;
     const start = at + ROWS_KEY.length;
     const type = bytes[start];
-    const length = type <= 0x7f ? 1 : type === 0xcc ? 2 : type === 0xcd ? 3 : 0;
+    const length = type <= 0x7f ? 1 : type === 0xcc ? 2 : type === 0xcd ? 3 : type === 0xce ? 5 : 0;
     if (!length) return bytes;
-    return concat([bytes.subarray(0, start), Uint8Array.of(rows), bytes.subarray(start + length)]);
+    const encoded = rows <= 0x7f ? Uint8Array.of(rows) : rows <= 0xffff ? Uint8Array.of(0xcd, rows >> 8, rows & 0xff) : Uint8Array.of(0xce, (rows >>> 24) & 0xff, (rows >> 16) & 0xff, (rows >> 8) & 0xff, rows & 0xff);
+    return concat([bytes.subarray(0, start), encoded, bytes.subarray(start + length)]);
   };
   const runExtra = (url, protocols) => {
     if (extraStarted || !template || !FILTERS.length) return;
