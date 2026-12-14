@@ -70,6 +70,7 @@ const LICENCE_ALIASES: Record<string, string[]> = {
   sk: ['slovakia', 'slovensko', 'slovakiet'],
   ch: ['switzerland', 'schweiz', 'suisse', 'svizzera'],
   gb: ['uk', 'england'],
+  be: ['belgium', 'belgie', 'belgië', 'belgique', 'belgien'],
 }
 
 type CountryFilter = { code: string; name: string; idSet: Set<string>; licences: Set<string> }
