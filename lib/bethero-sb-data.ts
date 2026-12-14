@@ -44,12 +44,8 @@ const kickoffLabel = (start?: number) =>
 const distinctIds = (books: BetHeroBook[]) => [...new Set(books.map((book) => bookmakerKey(book.name ?? '')).filter((id) => id.length > 1))]
 
 function toSurebet(row: BetHeroRow, country: CountryFilter, now: number): Surebet | null {
-  // Rows from the country's own Bet Hero filter are shown as Bet Hero lists them, even with bookmakers we don't know.
-  const mirrored = row.filter === country.code
-  const local1 = distinctIds(booksForCountry(row.books_1, country) ?? [])
-  const local2 = distinctIds(booksForCountry(row.books_2, country) ?? [])
-  const ids1 = local1.length || !mirrored ? local1 : distinctIds(row.books_1 ?? [])
-  const ids2 = local2.length || !mirrored ? local2 : distinctIds(row.books_2 ?? [])
+  const ids1 = distinctIds(booksForCountry(row.books_1, country) ?? [])
+  const ids2 = distinctIds(booksForCountry(row.books_2, country) ?? [])
   const odds1 = Number(row.adjusted_odds_1 ?? row.odds_1)
   const odds2 = Number(row.adjusted_odds_2 ?? row.odds_2)
   if (!ids1.length || !ids2.length || !(odds1 > 1) || !(odds2 > 1)) return null
