@@ -14,10 +14,7 @@ export type BetHeroCatalogEntry = { name: string; country?: string; category?: s
 export const BETHERO_SOCKET_URL =
   'wss://ws-prematch.betherosports.com/surebets?format=msgpack&compress=zstd&pin=1&formulas=2&view=1&sort=event-asc&rows=100&touch=1'
 
-export type BrowserMessage = { b64?: string; text?: string; country?: string; sub?: number }
-export type TaggedMessage = { country?: string; sub?: number; data: unknown }
-
-const COUNTRY_CODE = /^[a-z]{2}$/
+export type BrowserMessage = { b64?: string; text?: string }
 
 export function ingestToken() {
   const secret = process.env.BETTER_AUTH_SECRET
@@ -72,16 +69,7 @@ export function firstRows(messages: unknown[], limit = 2) {
 }
 
 export async function saveBetHeroSnapshot(rawMessages: BrowserMessage[]) {
-  return saveTaggedMessages(
-    rawMessages.map((message) => {
-      const country = typeof message.country === 'string' ? message.country.toLowerCase() : undefined
-      return {
-        country: country && COUNTRY_CODE.test(country) ? country : undefined,
-        sub: typeof message.sub === 'number' && Number.isFinite(message.sub) ? message.sub : undefined,
-        data: decodeBrowserMessage(message),
-      }
-    }),
-  )
+  return saveBetHeroMessages(rawMessages.map(decodeBrowserMessage))
 }
 
 export async function saveBetHeroCatalog(entries: BetHeroCatalogEntry[]) {
@@ -108,49 +96,33 @@ type StoredRow = {
   live?: boolean
   seenAt?: number
   fresh_until?: number
-  /** Country code of the Bet Hero filter subscription the row arrived on. */
-  filter?: string
 }
 
-type StoredMeta = { bettrackerSubs?: Record<string, number> }
-
 const rowKey = (row: StoredRow) => row._id ?? `${row.parent_id ?? row.event}|${row.market_1}|${row.bet_name_1}`
-const stateKey = (filter: string, id: string) => `${filter}|${id}`
 
-// Bet Hero only sends a row when it changes and announces removals in `gone`, per filter subscription,
-// so each filter keeps its own copy of a row and a `gone` only removes it from that filter.
-function applyMessage(state: Map<string, StoredRow>, filter: string, message: unknown, now: number) {
+// Bet Hero only sends a row when it changes and announces removals in `gone`,
+// so the current state has to be rebuilt from every message, not just the latest ones.
+function applyMessage(state: Map<string, StoredRow>, message: unknown, now: number, touched?: Set<string>) {
   if (Array.isArray(message)) {
     for (const item of message) {
-      if (Array.isArray(item)) applyMessage(state, filter, item, now)
+      if (Array.isArray(item)) applyMessage(state, item, now, touched)
       else if (item && typeof item === 'object') {
         const row = item as StoredRow
         if (typeof row.event === 'string' && row.books_1) {
-          state.set(stateKey(filter, rowKey(row)), { ...row, filter: filter || undefined, seenAt: row.seenAt ?? now })
+          const key = rowKey(row)
+          state.set(key, { ...row, seenAt: row.seenAt ?? now })
+          touched?.add(key)
         }
       }
     }
   } else if (message && typeof message === 'object') {
     const gone = (message as { gone?: unknown }).gone
-    if (Array.isArray(gone)) for (const id of gone) if (typeof id === 'string') state.delete(stateKey(filter, id))
+    if (Array.isArray(gone)) for (const id of gone) if (typeof id === 'string') state.delete(id)
   }
 }
 
-function clearFilter(state: Map<string, StoredRow>, filter: string) {
-  const prefix = `${filter}|`
-  for (const key of state.keys()) if (key.startsWith(prefix)) state.delete(key)
-}
-
-/** Messages fetched by the server-side cron carry no filter; they are kept only until browser data arrives. */
 export async function saveBetHeroMessages(messages: unknown[]) {
-  return saveTaggedMessages(messages.map((data) => ({ data })))
-}
-
-async function saveTaggedMessages(messages: TaggedMessage[]) {
-  // Open subscriptions only send changes, so overlapping saves must not overwrite each other's rows.
-  return db.transaction(async (tx) => {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('bethero-snapshot'))`)
-  const [existing] = await tx.select({ payload: sourceSnapshots.payload, updatedAt: sourceSnapshots.updatedAt }).from(sourceSnapshots).where(eq(sourceSnapshots.source, BETHERO_SNAPSHOT_SOURCE)).limit(1)
+  const [existing] = await db.select({ payload: sourceSnapshots.payload, updatedAt: sourceSnapshots.updatedAt }).from(sourceSnapshots).where(eq(sourceSnapshots.source, BETHERO_SNAPSHOT_SOURCE)).limit(1)
   let previous: unknown[] = []
   try {
     if (existing?.payload) previous = JSON.parse(existing.payload) as unknown[]
@@ -158,46 +130,29 @@ async function saveTaggedMessages(messages: TaggedMessage[]) {
 
   const now = Date.now()
   const state = new Map<string, StoredRow>()
-  const previousRows = Array.isArray(previous[0]) ? (previous[0] as StoredRow[]) : []
-  for (const row of previousRows) {
-    if (row && typeof row === 'object' && typeof row.event === 'string') state.set(stateKey(row.filter ?? '', rowKey(row)), row)
-  }
-  const meta = (previous[1] && typeof previous[1] === 'object' ? previous[1] : {}) as StoredMeta
-  const subs: Record<string, number> = { ...(meta.bettrackerSubs ?? {}) }
+  for (const message of previous) applyMessage(state, message, existing?.updatedAt.getTime() ?? now)
   const before = state.size
+  for (const message of messages) applyMessage(state, message, now)
 
-  if (messages.some((message) => message.country)) clearFilter(state, '')
-
-  for (const { country, sub, data } of messages) {
-    const filter = country ?? ''
-    if (country && sub !== undefined) {
-      const current = subs[country] ?? 0
-      // A new subscription starts with Bet Hero's full list for the filter, so the old copy is dropped.
-      if (sub > current) {
-        clearFilter(state, country)
-        subs[country] = sub
-      } else if (sub < current) continue
-    }
-    applyMessage(state, filter, data, now)
-  }
-
+  // Each country is a separate Bet Hero filter, so one batch never lists every stored row.
+  // Rows are removed by `gone` messages, kickoff or live start, never by age or absence from a batch.
   for (const [key, row] of state) {
     const kickedOff = !row.start || row.start * 1000 < now
     if (row.live || kickedOff) state.delete(key)
   }
 
   const rows = [...state.values()].sort((a, b) => Number(b.profit ?? 0) - Number(a.profit ?? 0))
-  const stored: unknown[] = [rows, { bettrackerSubs: subs } satisfies StoredMeta]
+  const lastTotal = [...messages].reverse().find((message) => message && typeof message === 'object' && !Array.isArray(message) && 'total' in message)
+  const stored: unknown[] = lastTotal ? [rows, lastTotal] : [rows]
   const top = rows[0] ? `, højeste ${Number(rows[0].profit).toFixed(1)}%` : ''
   const summary = `Bet Hero: ${rows.length} rækker gemt (${messages.length} nye beskeder, før ${before})${top}`
   const payload = JSON.stringify(stored, jsonSafe)
   const values = { payload, summary, rowCount: rows.length, updatedAt: new Date() }
-  await tx
+  await db
     .insert(sourceSnapshots)
     .values({ source: BETHERO_SNAPSHOT_SOURCE, ...values })
     .onConflictDoUpdate({ target: sourceSnapshots.source, set: values })
   return { rowCount: rows.length, summary }
-  })
 }
 
 export async function getBetHeroSnapshotAgeMs() {
