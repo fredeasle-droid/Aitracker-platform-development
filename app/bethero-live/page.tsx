@@ -101,6 +101,25 @@ const booksForCountry = (books: Book[] | undefined, country?: CountryFilter) =>
 const rowMatchesCountry = (row: Row, country: CountryFilter) =>
   (booksForCountry(row.books_1, country)?.length ?? 0) > 0 && (booksForCountry(row.books_2, country)?.length ?? 0) > 0
 
+type GroupedRow = Row & { alternatives: number }
+
+/**
+ * Bet Hero sends every odds/bookmaker combination of a match and market as its own row (also
+ * "Betano" and "Betano (ES)" separately) but shows one per match and market. Rows are sorted by
+ * profit, so the first row of each group is the best one.
+ */
+const uniqueForCountry = (rows: Row[], country: CountryFilter): GroupedRow[] => {
+  const groups = new Map<string, GroupedRow>()
+  for (const row of rows) {
+    if (!rowMatchesCountry(row, country)) continue
+    const key = [row.parent_id ?? row.event, row.start, row.market_1].join('|')
+    const existing = groups.get(key)
+    if (existing) existing.alternatives += 1
+    else groups.set(key, { ...row, alternatives: 0 })
+  }
+  return [...groups.values()]
+}
+
 const liveHref = (land?: string, q?: string) => {
   const params = new URLSearchParams()
   if (land) params.set('land', land)
@@ -119,10 +138,10 @@ export default async function BetHeroLivePage({ searchParams }: { searchParams: 
   for (const row of collected) unique.set(row._id ?? `${row.parent_id ?? row.event}|${row.market_1}|${row.bet_name_1}`, row)
   const all = [...unique.values()].sort((a, b) => Number(b.profit ?? 0) - Number(a.profit ?? 0))
 
-  const withCount = (country: CountryFilter) => ({ ...country, count: all.filter((row) => rowMatchesCountry(row, country)).length })
+  const withCount = (country: CountryFilter) => ({ ...country, count: uniqueForCountry(all, country).length })
   const countryCounts = SITE_COUNTRIES.map(withCount)
   const activeCountry = countryCounts.find((country) => country.code === land)
-  const countryRows = activeCountry ? all.filter((row) => rowMatchesCountry(row, activeCountry)) : all
+  const countryRows = activeCountry ? uniqueForCountry(all, activeCountry) : all
 
   const needle = q?.trim().toLowerCase()
   const rows = needle
@@ -206,7 +225,12 @@ export default async function BetHeroLivePage({ searchParams }: { searchParams: 
                 <td className="px-3 py-2 text-muted-foreground">
                   {[row.sport, row.country_name ?? row.country, row.league].filter(Boolean).join(' / ')}
                 </td>
-                <td className="px-3 py-2 text-muted-foreground">{row.market_1}</td>
+                <td className="px-3 py-2 text-muted-foreground">
+                  {row.market_1}
+                  {'alternatives' in row && Number(row.alternatives) > 0 && (
+                    <div className="text-xs">+{Number(row.alternatives)} alternativer</div>
+                  )}
+                </td>
                 <td className="px-3 py-2">
                   <div className="text-foreground">
                     {row.bet_name_short_1 ?? row.bet_name_1} @ {formatOdds(row.adjusted_odds_1 ?? row.odds_1)}
