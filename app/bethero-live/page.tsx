@@ -126,21 +126,49 @@ const rowMatchesCountry = (row: Row, country: CountryFilter) =>
 
 type GroupedRow = Row & { alternatives: number }
 
+const TEAM_FILLER_WORDS = new Set(['fc', 'cf', 'cd', 'sd', 'ud', 'sc', 'ac', 'afc', 'fk', 'sk', 'bk', 'if', 'ik', 'real', 'club', 'de', 'the', 'w', 'women'])
+
+/** "Real Zaragoza" and "Zaragoza", or "Al-Jahra" and "Al Jahra", must count as the same team. */
+const teamKey = (team: string) =>
+  team
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .split(' ')
+    .filter((word) => word && !TEAM_FILLER_WORDS.has(word))
+    .join('')
+
+const eventTeams = (row: Row) =>
+  (row.event ?? '')
+    .split(/\s+(?:vs\.?|v|-|–)\s+/i)
+    .map(teamKey)
+    .filter(Boolean)
+
+/** "Lyon" and "Olympique Lyon" are the same team when one name contains the other. */
+const sameTeam = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 4 && (a.includes(b) || b.includes(a)))
+
+const sameMatch = (a: string[], b: string[]) =>
+  a.length === b.length &&
+  a.length > 0 &&
+  (a.every((team, index) => sameTeam(team, b[index])) || (a.length === 2 && sameTeam(a[0], b[1]) && sameTeam(a[1], b[0])))
+
 /**
- * Bet Hero sends every odds/bookmaker combination of a match and market as its own row (also
- * "Betano" and "Betano (ES)" separately) but shows one per match and market. Rows are sorted by
- * profit, so the first row of each group is the best one.
+ * Bet Hero sends every market, line and bookmaker combination of a match as its own row (also
+ * "Betano" and "Betano (ES)" separately) but shows one card per match. Rows are sorted by profit,
+ * so the first row of each match is the best one.
  */
 const uniqueForCountry = (rows: Row[], country: CountryFilter): GroupedRow[] => {
-  const groups = new Map<string, GroupedRow>()
+  const groups: { teams: string[]; hour: number; row: GroupedRow }[] = []
   for (const row of rows) {
     if (!rowMatchesCountry(row, country)) continue
-    const key = [row.parent_id ?? row.event, row.start, row.market_1].join('|')
-    const existing = groups.get(key)
-    if (existing) existing.alternatives += 1
-    else groups.set(key, { ...row, alternatives: 0 })
+    const teams = eventTeams(row)
+    const hour = row.start ? Math.round(row.start / 3600) : 0
+    const existing = groups.find((group) => group.hour === hour && sameMatch(group.teams, teams))
+    if (existing) existing.row.alternatives += 1
+    else groups.push({ teams, hour, row: { ...row, alternatives: 0 } })
   }
-  return [...groups.values()]
+  return groups.map((group) => group.row)
 }
 
 const liveHref = (land?: string, q?: string) => {
@@ -254,7 +282,7 @@ export default async function BetHeroLivePage({ searchParams }: { searchParams: 
                 <td className="px-3 py-2 text-muted-foreground">
                   {row.market_1}
                   {'alternatives' in row && Number(row.alternatives) > 0 && (
-                    <div className="text-xs">+{Number(row.alternatives)} alternativer</div>
+                    <div className="text-xs">+{Number(row.alternatives)} {Number(row.alternatives) === 1 ? 'mulighed' : 'muligheder'} på kampen</div>
                   )}
                 </td>
                 <td className="px-3 py-2">
