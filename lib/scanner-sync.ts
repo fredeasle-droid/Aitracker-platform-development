@@ -4,9 +4,9 @@ import { inArray, max } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { opportunities } from '@/lib/db/schema'
 import { scrapeAll } from '@/lib/scrapers'
-import { displayLeague, surebetIdentity } from '@/lib/scrapers/types'
+import { displayLeague, surebetIdentity, type ScrapedSurebet } from '@/lib/scrapers/types'
 import { marginPercent } from '@/lib/odds'
-import { MAX_STORED_OPPORTUNITIES } from '@/lib/limits'
+import { MAX_PAIRS_PER_MARKET, MAX_STORED_MARKETS } from '@/lib/limits'
 
 const opportunityKey = (row: typeof opportunities.$inferSelect) => surebetIdentity({
   homeTeam: row.homeTeam,
@@ -20,21 +20,49 @@ const opportunityKey = (row: typeof opportunities.$inferSelect) => surebetIdenti
   ],
 })
 
-const MAX_PER_MATCH = 3
+const margin = (item: ScrapedSurebet) => marginPercent(item.legs[0].odds, item.legs[1].odds)
 
-const normalizeTeam = (name: string) =>
-  name
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .split(/[^a-z0-9æøå]+/)
-    .filter(Boolean)
-    .sort()
-    .join(' ')
+const marketGroupKey = (item: ScrapedSurebet) =>
+  [
+    item.homeTeam,
+    item.awayTeam,
+    item.market,
+    item.player ?? '',
+    item.kickoff.toISOString().slice(0, 10),
+    ...item.legs.map((leg) => leg.label.trim()).sort(),
+  ].join('|').toLowerCase()
 
-const matchKey = (item: { homeTeam: string; awayTeam: string; kickoff: Date | string | null }) => {
-  const day = item.kickoff ? new Date(item.kickoff).toISOString().slice(0, 10) : ''
-  return `${normalizeTeam(item.homeTeam)}|${normalizeTeam(item.awayTeam)}|${day}`
+/**
+ * Every feed row expands into one candidate per bookmaker pair (thousands in total). Keep every market,
+ * and per market only the pairs needed so each bookmaker offering a pick still shows up as an option.
+ */
+function selectPairsPerMarket(scraped: ScrapedSurebet[]) {
+  const byMarket = new Map<string, ScrapedSurebet[]>()
+  for (const item of scraped) {
+    const key = marketGroupKey(item)
+    const bucket = byMarket.get(key) ?? []
+    bucket.push(item)
+    byMarket.set(key, bucket)
+  }
+
+  const groups: ScrapedSurebet[][] = []
+  for (const bucket of byMarket.values()) {
+    bucket.sort((x, y) => margin(y) - margin(x))
+    const chosen: ScrapedSurebet[] = []
+    const covered = [new Set<string>(), new Set<string>()]
+    for (const item of bucket) {
+      const keys = item.legs.map((leg) => leg.bookmaker.toLowerCase())
+      const adds = keys.some((key, index) => !covered[index].has(key))
+      if (chosen.length > 0 && !adds) continue
+      keys.forEach((key, index) => covered[index].add(key))
+      chosen.push(item)
+      if (chosen.length >= MAX_PAIRS_PER_MARKET) break
+    }
+    groups.push(chosen)
+  }
+
+  groups.sort((x, y) => margin(y[0]) - margin(x[0]))
+  return groups.slice(0, MAX_STORED_MARKETS).flat()
 }
 
 const MIN_REFRESH_INTERVAL_MS = 20_000
@@ -50,31 +78,22 @@ async function runRefresh() {
   const { items: scraped, reports } = await scrapeAll()
   if (scraped.length === 0) return { ok: false as const, count: 0, reports }
 
-  const perMatch = new Map<string, number>()
-  const items = [...scraped]
-    .sort((x, y) => marginPercent(y.legs[0].odds, y.legs[1].odds) - marginPercent(x.legs[0].odds, x.legs[1].odds))
-    .filter((item) => {
-      const key = matchKey(item)
-      const count = perMatch.get(key) ?? 0
-      if (count >= MAX_PER_MATCH) return false
-      perMatch.set(key, count + 1)
-      return true
-    })
-    .slice(0, MAX_STORED_OPPORTUNITIES)
+  const items = selectPairsPerMarket(scraped)
 
   const stats = await db.transaction(async (tx) => {
     const existing = await tx.select().from(opportunities)
     const byKey = new Map(existing.map((row) => [opportunityKey(row), row]))
     const seen = new Set<number>()
-    let inserted = 0
+    const toInsert: Array<typeof opportunities.$inferInsert> = []
+    const unchanged: number[] = []
     let updated = 0
 
     for (const item of items) {
       const [a, b] = item.legs
       const values = {
         sport: item.sport,
-        country: 'International',
-        countryCode: '',
+        country: item.country?.trim() || 'International',
+        countryCode: item.countryCode?.trim().toUpperCase() || '',
         league: displayLeague(item.league, item.sport),
         homeTeam: item.homeTeam,
         awayTeam: item.awayTeam,
@@ -91,17 +110,26 @@ async function runRefresh() {
       const match = byKey.get(surebetIdentity(item))
       if (match) {
         seen.add(match.id)
-        await tx.update(opportunities).set({ ...values, updatedAt: new Date() }).where(inArray(opportunities.id, [match.id]))
-        updated++
+        const same = match.league === values.league && match.country === values.country && match.countryCode === values.countryCode
+        if (same) unchanged.push(match.id)
+        else {
+          await tx.update(opportunities).set({ ...values, updatedAt: new Date() }).where(inArray(opportunities.id, [match.id]))
+          updated++
+        }
       } else {
-        await tx.insert(opportunities).values(values)
-        inserted++
+        toInsert.push(values)
       }
     }
 
+    for (let i = 0; i < toInsert.length; i += 500) await tx.insert(opportunities).values(toInsert.slice(i, i + 500))
+    for (let i = 0; i < unchanged.length; i += 1000) {
+      await tx.update(opportunities).set({ updatedAt: new Date() }).where(inArray(opportunities.id, unchanged.slice(i, i + 1000)))
+    }
+    updated += unchanged.length
+
     const stale = existing.filter((row) => !seen.has(row.id)).map((row) => row.id)
-    if (stale.length > 0) await tx.delete(opportunities).where(inArray(opportunities.id, stale))
-    return { inserted, updated, removed: stale.length }
+    for (let i = 0; i < stale.length; i += 1000) await tx.delete(opportunities).where(inArray(opportunities.id, stale.slice(i, i + 1000)))
+    return { inserted: toInsert.length, updated, removed: stale.length }
   })
 
   return { ok: true as const, count: items.length, ...stats, reports }
@@ -110,9 +138,6 @@ async function runRefresh() {
 let inFlight: ReturnType<typeof runRefresh> | null = null
 
 export function refreshOpportunities() {
-  if (process.env.VERCEL_ENV === 'preview') {
-    return Promise.resolve({ ok: true as const, skipped: true as const, count: 0 })
-  }
   if (!inFlight) inFlight = runRefresh().finally(() => { inFlight = null })
   return inFlight
 }

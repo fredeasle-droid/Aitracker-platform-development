@@ -1,7 +1,7 @@
 /** Surebets shown on the Surebets page (after rows for the same market are grouped). */
 export const MAX_OPPORTUNITIES = 50
-/**
- * Raw scanner rows kept in the database. One surebet often has many rows (one per bookmaker pair),
- * so this must be well above MAX_OPPORTUNITIES or the grouped list ends up much shorter than 50.
- */
-export const MAX_STORED_OPPORTUNITIES = 400
+export const MAX_COUNTRY_OPPORTUNITIES = 5000
+/** Markets (surebets) kept in the database; a market holds several bookmaker-pair rows. */
+export const MAX_STORED_MARKETS = 5000
+/** Bookmaker pairs kept per market, chosen so every bookmaker offering a pick is represented. */
+export const MAX_PAIRS_PER_MARKET = 200

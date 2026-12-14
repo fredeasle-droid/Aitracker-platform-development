@@ -136,10 +136,10 @@ const BENEFITS = ['Åbner direkte fra hjemmeskærmen', 'Fuld skærm uden browser
 
 /** Standalone "get the app" card. Push and SMS work without it; this is only about the home-screen app. */
 export function InstallAppCard() {
-  const { tx, locale } = useLocale()
+  const { tx } = useLocale()
   const { mode, install } = useInstallApp()
   const [open, setOpen] = useState(false)
-  if (locale !== 'da' || mode === 'installed') return null
+  if (mode === 'installed') return null
 
   return (
     <section aria-labelledby="install-app-title" className="sb-panel edge-light relative p-5">

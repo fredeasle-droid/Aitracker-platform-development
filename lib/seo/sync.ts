@@ -17,7 +17,7 @@ const isoDate = (date: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Eu
 const daysAgo = (days: number) => isoDate(new Date(Date.now() - days * 86_400_000))
 
 // Danish lives at the root, so it is every page that is NOT under another language prefix.
-function pageFilter(locale: Locale) {
+export function pageFilter(locale: Locale) {
   // Every prefix counts, launched or not, so Danish never absorbs another country's pages.
   const prefixes = Object.values(LOCALE_PREFIX).filter(Boolean)
   const filter =

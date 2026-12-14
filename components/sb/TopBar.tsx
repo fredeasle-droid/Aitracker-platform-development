@@ -1,10 +1,11 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Search, Bell, ChevronDown, Command } from "lucide-react";
+import { Search, Bell, ChevronDown } from "lucide-react";
 import { AuthActions } from "@/components/site/global-header";
 import { useLocale } from "@/components/locale-provider";
 import { LOCALES, menuLabel, type Locale } from "@/lib/i18n";
 import { FlagImage } from "@/components/flag-image";
+import { useSurebets } from "./surebets-context";
 
 const LOCALE_OPTIONS = Object.entries(LOCALES) as [Locale, (typeof LOCALES)[Locale]][];
 
@@ -68,22 +69,25 @@ function LanguageMenu() {
   );
 }
 
-export function TopBar(_props: { page?: "surebets" | "beregn" }) {
+export function TopBar({ page = "surebets" }: { page?: "surebets" | "beregn" }) {
   const { t } = useLocale();
+  const { query, setQuery } = useSurebets();
   return (
     <header className="hidden flex-col gap-3 pb-3.5 pt-3 lg:flex">
       <div className="flex items-center gap-4">
-      <div className="mx-auto flex w-full min-w-0 max-w-[570px] items-center gap-3 rounded-full border border-border-glow bg-surface-deep/70 px-5 py-3 shadow-glow">
-        <Search className="h-5 w-5 text-muted-foreground" />
-        <input
-          placeholder={t("sbSearchPlaceholder")}
-          aria-label={t("sbSearchPlaceholder")}
-          className="min-w-0 flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-hidden"
-        />
-        <kbd className="hidden items-center gap-1 rounded-md border border-border bg-surface px-2 py-0.5 text-xs text-muted-foreground sm:flex">
-          <Command className="h-3 w-3" /> K
-        </kbd>
-      </div>
+      {page === "surebets" ? (
+        <div className="mx-auto flex w-full min-w-0 max-w-[570px] items-center gap-3 rounded-full border border-border-glow bg-surface-deep/70 px-5 py-3 shadow-glow">
+          <Search className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={t("sbSearchPlaceholder")}
+            aria-label={t("sbSearchPlaceholder")}
+            className="min-w-0 flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-hidden"
+          />
+        </div>
+      ) : <div className="flex-1" />}
       <div className="flex shrink-0 items-center gap-3.5">
         <div className="glass-pill hidden items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-bold text-success sm:flex">
           <span className="glow-dot h-2.5 w-2.5 animate-blink rounded-full bg-success" /> Live

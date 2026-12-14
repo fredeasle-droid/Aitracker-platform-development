@@ -1,9 +1,7 @@
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
-import { DesktopAside } from '@/components/desktop/desktop-aside'
 import { auth } from '@/lib/auth'
-import { getOpportunities } from '@/lib/data'
 import { ACTIVE_STATUSES, getSubscription } from '@/lib/billing'
 import { OnboardingStep } from '@/components/konto/onboarding-step'
 import { getStripe } from '@/lib/stripe'
@@ -71,11 +69,10 @@ function safeReturnPath(next: string | undefined) {
 }
 
 export default async function AccountPage({ searchParams }: { searchParams: Promise<{ login?: string; testAccess?: string; next?: string }> }) {
-  const [session, opportunities, { login, testAccess, next }, locale] = await Promise.all([auth.api.getSession({ headers: await headers() }), getOpportunities(), searchParams, getServerLocale()])
-  const aside = <DesktopAside opportunities={opportunities} />
+  const [session, { login, testAccess, next }, locale] = await Promise.all([auth.api.getSession({ headers: await headers() }), searchParams, getServerLocale()])
   const returnTo = safeReturnPath(next)
 
-  if (!session?.user) return <AccountFlow aside={aside} startInLogin={login === '1'} allowTestAccess={isPreviewTestEnvironment()} returnTo={returnTo} />
+  if (!session?.user) return <AccountFlow startInLogin={login === '1'} allowTestAccess={isPreviewTestEnvironment()} returnTo={returnTo} />
   if (returnTo) redirect(localizedInternalHref(locale, returnTo))
 
   const { user } = session

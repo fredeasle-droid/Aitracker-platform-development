@@ -5,7 +5,8 @@ import { revalidatePath } from 'next/cache'
 import { db, pool } from '@/lib/db'
 import { bets, favorites, opportunities } from '@/lib/db/schema'
 import { getUserId } from '@/lib/user'
-import { getBetForUser, getTopOpportunities } from '@/lib/data'
+import { getBetForUser, getTopOpportunities, hideOpportunityOdds } from '@/lib/data'
+import { getHasOddsAccess } from '@/app/access-actions'
 import { refreshOpportunities } from '@/lib/scanner-sync'
 import { demoOpportunities, isDemoMode } from '@/lib/demo-opportunities'
 import { guaranteedProfit } from '@/lib/odds'
@@ -19,7 +20,8 @@ export async function refreshOpportunityList() {
   } catch (error) {
     console.error('[scanner] auto refresh failed', error)
   }
-  return getTopOpportunities()
+  const [items, hasOddsAccess] = await Promise.all([getTopOpportunities(), getHasOddsAccess()])
+  return hasOddsAccess ? items : items.map(hideOpportunityOdds)
 }
 
 export async function toggleFavorite(opportunityId: number) {
@@ -76,6 +78,7 @@ async function mirrorToRegnskab(
 
 export async function placeBet(input: { opportunityId: number; stakeA: number; stakeB: number }) {
   const userId = await getUserId()
+  if (!await getHasOddsAccess()) return { ok: false as const, error: 'Et aktivt abonnement er nødvendigt.' }
   const { opportunityId } = input
   const stakeA = Math.round(input.stakeA)
   const stakeB = Math.round(input.stakeB)

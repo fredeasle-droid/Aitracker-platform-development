@@ -2,12 +2,14 @@ import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
 import { Roboto } from 'next/font/google'
 import { Suspense } from 'react'
+import { AnalyticsConsent } from '@/components/site/analytics-consent'
 import { LocaleProvider } from '@/components/locale-provider'
 import { DesktopSidebar } from '@/components/desktop/desktop-sidebar'
 import { ChromeGate } from '@/components/site/chrome-gate'
 import { GlobalFooter } from '@/components/site/global-footer'
 import { RootHeader } from '@/components/site/global-header'
 import { PageShell } from '@/components/site/page-shell'
+import { FloatingSupport } from '@/components/support/floating-support'
 import { LOCALES, OG_LOCALE } from '@/lib/i18n'
 import { getServerLocale, getServerT } from '@/lib/locale-server'
 import { SITE_NAME, SITE_URL } from '@/lib/site'
@@ -35,11 +37,9 @@ export async function generateMetadata(): Promise<Metadata> {
     manifest: '/manifest.webmanifest',
     appleWebApp: { capable: true, title: 'BetTracker', statusBarStyle: 'black-translucent' },
     icons: {
-      icon: [
-        { url: '/icon.svg', type: 'image/svg+xml' },
-        { url: '/icons/favicon-64.png', sizes: '64x64', type: 'image/png' },
-      ],
-      apple: '/apple-icon.png',
+      icon: [{ url: '/icons/favicon-64.png', sizes: '64x64', type: 'image/png' }],
+      shortcut: '/icons/favicon-64.png',
+      apple: [{ url: '/icons/bettracker-512.png', sizes: '512x512', type: 'image/png' }],
     },
   }
 }
@@ -87,7 +87,11 @@ export default async function RootLayout({
         <ChromeGate>
           <GlobalFooter />
         </ChromeGate>
+        <FloatingSupport />
         {process.env.NODE_ENV === 'production' && <Analytics />}
+        <Suspense fallback={null}>
+          <AnalyticsConsent />
+        </Suspense>
         </LocaleProvider>
       </body>
     </html>

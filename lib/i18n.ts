@@ -51,6 +51,11 @@ export const LOCALES: Record<Locale, { label: string; flag: string; countryCode:
   be: { label: 'Nederlands (België)', flag: '🇧🇪', countryCode: 'BE', tag: 'nl-BE' },
 }
 
+export const PHONE_DIALING_CODES: Record<Locale, string> = {
+  da: '45', en: '44', sv: '46', no: '47', de: '49', es: '34', br: '55', pt: '351', fr: '33', it: '39', pl: '48', fi: '358', nl: '31',
+  tr: '90', cs: '420', el: '30', hu: '36', hr: '385', sk: '421', mx: '52', ar: '54', ch: '41', at: '43', be: '32',
+}
+
 // Regional variants show only the country the flag stands for; `label` keeps the full language name for AI prompts and admin.
 const COUNTRY_ONLY_MENU_LABELS: Partial<Record<Locale, string>> = {
   br: 'Brasil',
@@ -274,6 +279,10 @@ export const translations: Record<Locale, Record<TranslationKey, string>> = {
   ...newLocales(baseLocaleTranslations, (pack, fallback) => ({ ...fallback, ...pack.ui })),
 }
 
+const DANISH_UI_SOURCE_KEYS = new Map<string, TranslationKey>(
+  Object.entries({ ...baseTranslations.da, ...daMessages }).map(([key, value]) => [value, key as TranslationKey]),
+)
+
 export type TranslateVars = Record<string, string | number>
 
 export function makeTranslator(locale: Locale) {
@@ -297,7 +306,9 @@ export function makeTranslator(locale: Locale) {
   function tx(source: unknown) {
     if (typeof source !== 'string' || !extra) return source
     const translated = extra[source] ?? homeMessages?.[source] ?? extra[source.trim()]
-    return translated === undefined ? source : localizeMoneyText(translated, locale)
+    const sourceKey = DANISH_UI_SOURCE_KEYS.get(source) ?? DANISH_UI_SOURCE_KEYS.get(source.trim())
+    const localized = translated ?? (sourceKey ? table[sourceKey] : undefined)
+    return localized === undefined ? source : localizeMoneyText(localized, locale)
   }
 
   // Formats an amount written in DKK in the market's own currency.

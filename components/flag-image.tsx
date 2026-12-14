@@ -1,11 +1,9 @@
 'use client'
 
-import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import { Flag } from '@/components/flag'
 
 export function FlagImage({ code, label, className }: { code: string; label: string; className?: string }) {
-  const [failed, setFailed] = useState(false)
   const rawCode = code.trim().toLowerCase()
   const normalized = ({
     'gb-eng': 'gb',
@@ -16,19 +14,20 @@ export function FlagImage({ code, label, className }: { code: string; label: str
     dza: 'dz',
   } as Record<string, string>)[rawCode] ?? rawCode
 
-  if (!normalized || failed) return <Flag code={rawCode} label={label} className={className} />
+  if (!/^[a-z]{2}$/.test(normalized)) return <Flag code={rawCode} label={label} className={className} />
+
+  const flag = String.fromCodePoint(
+    ...Array.from(normalized.toUpperCase(), (letter) => 0x1f1e6 + letter.charCodeAt(0) - 65),
+  )
 
   return (
-    <img
-      src={`https://flagcdn.com/w80/${normalized}.png`}
-      alt={label}
-      loading="lazy"
-      onError={() => setFailed(true)}
-      ref={(el) => {
-        // The image can fail before hydration attaches onError.
-        if (el?.complete && el.naturalWidth === 0) setFailed(true)
-      }}
-      className={cn('size-5 shrink-0 rounded-full object-cover', className)}
-    />
+    <span
+      role={label ? 'img' : undefined}
+      aria-label={label || undefined}
+      aria-hidden={label ? undefined : true}
+      className={cn('inline-flex size-5 shrink-0 items-center justify-center text-[18px] leading-none', className)}
+    >
+      {flag}
+    </span>
   )
 }

@@ -39,7 +39,7 @@ function jsonLd(locale: Locale, tx: (source: string) => string) {
       name: SITE_NAME,
       legalName: 'ODDSLOGIC LTD',
       url: SITE_URL,
-      logo: `${SITE_URL}/icon.svg`,
+      logo: `${SITE_URL}/icons/bettracker-512.png`,
       description:
         locale === 'da'
           ? 'Dansk surebet-scanner, der finder odds hos bookmakere, hvor du vinder uanset udfaldet.'

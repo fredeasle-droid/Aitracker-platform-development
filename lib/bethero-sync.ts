@@ -1,4 +1,4 @@
-import { fetchBetHeroMessages, describeBetHeroMessages, BETHERO_SOURCE } from '@/lib/scrapers/bethero'
+import { fetchBetHeroAllMessages, describeBetHeroMessages, BETHERO_SOURCE } from '@/lib/scrapers/bethero'
 import { getBetHeroSnapshotAgeMs, saveBetHeroMessages } from '@/lib/bethero-ingest'
 import { recordBetHeroStatus, resolveBetHeroCookie } from '@/lib/bethero-cookie'
 import { getSessionInfo } from '@/lib/scraper-session'
@@ -26,7 +26,7 @@ export async function syncBetHero({ authorized }: { authorized: boolean }): Prom
   const cookie = await resolveBetHeroCookie()
   if (!cookie) return { ok: false, status: 503, error: 'Ingen Bet Hero-cookie gemt under Kilder' }
   try {
-    const messages = await fetchBetHeroMessages(cookie)
+    const messages = await fetchBetHeroAllMessages(cookie)
     const saved = await saveBetHeroMessages(messages)
     const summary = describeBetHeroMessages(messages)
     await recordBetHeroStatus(`OK: ${summary}`)

@@ -1,8 +1,8 @@
 "use client";
 import { useMemo, useState } from "react";
 import Link from "@/components/localized-link";
-import { ArrowRight, Crown, SearchX, ShieldCheck, Star, X } from "lucide-react";
-import { formatPct, surebetProfitPct, visibleSurebets, type Surebet } from "./data";
+import { ArrowRight, Crown, LockKeyhole, SearchX, ShieldCheck, Star, X } from "lucide-react";
+import { formatPct, visibleSurebets, type Surebet } from "./data";
 import { BookmakerBadge, BookmakerMark } from "./BookmakerMark";
 import { useBookmakerFilter } from "./bookmaker-filter";
 import { useSurebets } from "./surebets-context";
@@ -35,10 +35,11 @@ const calcHref = (b: Surebet) => `/beregn?id=${b.id}`;
 /** Invisible link covering the whole card/row; interactive children sit above it with z-[2]. */
 function CardLink({ b }: { b: Surebet }) {
   const { t } = useLocale();
+  const { hasOddsAccess } = useSurebets();
   return (
     <Link
-      href={calcHref(b)}
-      aria-label={t("sbCalcAria", { home: b.home.name, away: b.away.name })}
+      href={hasOddsAccess ? calcHref(b) : "/konto"}
+      aria-label={hasOddsAccess ? t("sbCalcAria", { home: b.home.name, away: b.away.name }) : `${t("unlock")} · ${t("sevenFree")}`}
       className="absolute inset-0 z-[1] rounded-[inherit] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary-glow"
     />
   );
@@ -76,6 +77,15 @@ function Match({ b }: { b: Surebet }) {
 /** The bet itself: market, then one line per bookmaker with pick and odds. */
 function BetDetails({ b, best }: { b: Surebet; best: boolean }) {
   const { t } = useLocale();
+  const { hasOddsAccess } = useSurebets();
+  if (!hasOddsAccess) {
+    return (
+      <div className="flex min-h-24 flex-col justify-center gap-2 rounded-xl border border-primary/40 bg-surface-elevated/50 px-4 transition-colors group-hover:border-primary">
+        <span className="flex items-center gap-2 font-semibold text-foreground"><LockKeyhole className="h-4 w-4 text-primary-glow" aria-hidden="true" /> {t("marketLocked")}</span>
+        <span className="flex items-center gap-1.5 text-sm font-semibold text-primary-glow underline underline-offset-2">{t("unlock")} · {t("sevenFree")} <ArrowRight className="h-4 w-4" aria-hidden="true" /></span>
+      </div>
+    );
+  }
   return (
     <div className="min-w-0">
       <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -180,7 +190,7 @@ function MobileCard({
   starred: boolean;
   onStar: () => void;
 }) {
-  const { bookmakers } = useSurebets();
+  const { bookmakers, hasOddsAccess } = useSurebets();
   const { t } = useLocale();
   const names = useMemo(() => new Map(bookmakers.map((bk) => [bk.id, bk.name])), [bookmakers]);
   return (
@@ -221,8 +231,8 @@ function MobileCard({
 
       <div className="relative mt-1.5 flex justify-center">
         <span className="market-pill inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md px-2.5 py-px text-[10.5px] font-bold uppercase tracking-wider text-cyan">
-          <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">{b.market}</span>
+          {hasOddsAccess ? <ShieldCheck className="h-3.5 w-3.5 shrink-0" /> : <LockKeyhole className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+          <span className="truncate">{hasOddsAccess ? b.market : t("marketLocked")}</span>
         </span>
       </div>
 
@@ -233,9 +243,9 @@ function MobileCard({
               <span className="flex h-7 min-w-0 items-center overflow-hidden">
                 <BookmakerMark id={leg.bookmaker} size="lg" />
               </span>
-              <span className="line-clamp-2 text-[11px] font-semibold leading-[1.15] text-foreground/90">{legLabel(b, leg.pick, t)}</span>
+              <span className="line-clamp-2 text-[11px] font-semibold leading-[1.15] text-foreground/90">{hasOddsAccess ? legLabel(b, leg.pick, t) : t("locked")}</span>
             </div>
-            <span className="shrink-0 text-[20px] font-extrabold leading-none tabular-nums text-primary-glow">{leg.odds.toFixed(2)}</span>
+            {hasOddsAccess ? <span className="shrink-0 text-[20px] font-extrabold leading-none tabular-nums text-primary-glow">{leg.odds.toFixed(2)}</span> : <LockKeyhole className="h-5 w-5 shrink-0 text-primary-glow" aria-hidden="true" />}
           </div>
         ))}
       </div>
@@ -258,7 +268,7 @@ function MobileCard({
         aria-hidden
         className="btn-shine bg-gradient-primary relative mt-2.5 flex h-11 items-center justify-center gap-1.5 overflow-hidden rounded-lg text-[14.5px] font-semibold text-primary-foreground shadow-glow"
       >
-        {t("sbCalcStake")} <ArrowRight className="h-4 w-4" />
+        {hasOddsAccess ? t("sbCalcStake") : `${t("unlock")} · ${t("sevenFree")}`} <ArrowRight className="h-4 w-4" />
       </span>
 
       <CardLink b={b} />
@@ -282,16 +292,17 @@ function StarButton({ on, onClick }: { on: boolean; onClick: () => void }) {
 
 function DetailsButton({ href, className, short }: { href: string; className?: string; short?: boolean }) {
   const { t } = useLocale();
+  const { hasOddsAccess } = useSurebets();
   return (
     <Link
-      href={href}
+      href={hasOddsAccess ? href : "/konto"}
       tabIndex={-1}
       className={cn(
         "btn-shine bg-gradient-primary group/btn relative z-[2] flex items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg font-semibold text-primary-foreground shadow-glow transition hover:brightness-110 active:scale-[0.98]",
         className,
       )}
     >
-      {short ? t("sbCalcShort") : t("sbCalcStake")} <ArrowRight className="h-4 w-4 transition-transform group-hover/btn:translate-x-0.5" />
+      {hasOddsAccess ? (short ? t("sbCalcShort") : t("sbCalcStake")) : (short ? t("unlock") : t("sevenFree"))} {hasOddsAccess ? <ArrowRight className="h-4 w-4 transition-transform group-hover/btn:translate-x-0.5" /> : <LockKeyhole className="h-4 w-4" aria-hidden="true" />}
     </Link>
   );
 }
@@ -300,11 +311,12 @@ function ListHeader({ count }: { count: number }) {
   const { allOn, selected, toggle, selectAll } = useBookmakerFilter();
   const { inSport, bookmakers, sport } = useSurebets();
   const { t } = useLocale();
+  const sportLabels = { Fodbold: t("sbFootball"), Basketball: t("sbBasketball"), Tennis: t("sbTennis"), Ishockey: t("sbIceHockey"), Esport: t("sbEsport") };
   return (
     <div className="px-1 pb-3 md:px-4 md:pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <h2 className="text-[19px] font-extrabold tracking-tight">{sport ? t("sbSureSport", { sport }) : t("sbTodaySure")}</h2>
+          <h2 className="text-[19px] font-extrabold tracking-tight">{sport ? t("sbSureSport", { sport: sportLabels[sport as keyof typeof sportLabels] ?? sport }) : t("sbTodaySure")}</h2>
           <span key={count} className="count-pop rounded-full bg-primary/25 px-2 py-0.5 text-xs font-bold tabular-nums text-primary-glow ring-1 ring-primary/40">
             {count}
             {!allOn && <span className="text-muted-foreground"> / {inSport.length}</span>}
@@ -341,10 +353,17 @@ function ListHeader({ count }: { count: number }) {
 }
 
 function EmptyState() {
-  const { selectAll, selected } = useBookmakerFilter();
-  const { surebets } = useSurebets();
+  const { selectAll, selected, allOn } = useBookmakerFilter();
+  const { surebets, sport, setSport, query, setQuery, minProfit, setMinProfit } = useSurebets();
   const { t } = useLocale();
   const none = surebets.length === 0;
+  const otherFilters = !!sport || !!query.trim() || minProfit > 0;
+  const resetFilters = () => {
+    setSport(null);
+    setQuery("");
+    setMinProfit(0);
+    selectAll();
+  };
   return (
     <div className="row-enter flex flex-col items-center px-6 py-14 text-center">
       <span className="find-icon mb-4 flex h-14 w-14 items-center justify-center rounded-2xl">
@@ -352,11 +371,11 @@ function EmptyState() {
       </span>
       <div className="text-[17px] font-bold">{none ? t("sbEmptyNone") : t("sbEmptyFiltered")}</div>
       <p className="mt-1.5 max-w-[340px] text-[13.5px] leading-snug text-muted-foreground">
-        {none ? t("sbEmptyNoneText") : selected.length === 0 ? t("sbEmptyNoBk") : t("sbEmptyFewBk")}
+        {none ? t("sbEmptyNoneText") : otherFilters ? t("noMatches") : selected.length === 0 ? t("sbEmptyNoBk") : !allOn ? t("sbEmptyFewBk") : t("noMatches")}
       </p>
       {!none && (
-        <button onClick={selectAll} className="btn-shine bg-gradient-primary relative mt-5 overflow-hidden rounded-lg px-5 py-2 text-sm font-bold text-primary-foreground shadow-glow transition hover:brightness-110">
-          {t("sbShowAllBk")}
+        <button onClick={resetFilters} className="btn-shine bg-gradient-primary relative mt-5 overflow-hidden rounded-lg px-5 py-2 text-sm font-bold text-primary-foreground shadow-glow transition hover:brightness-110">
+          {t("reset")}
         </button>
       )}
     </div>
@@ -367,17 +386,21 @@ export function SurebetTable() {
   const [starred, setStarred] = useState<Record<number, boolean>>({});
   const toggle = (id: number) => setStarred((s) => ({ ...s, [id]: !s[id] }));
   const { selected } = useBookmakerFilter();
-  const { inSport } = useSurebets();
+  const { inSport, query, minProfit, sort, nameOf } = useSurebets();
   const { t } = useLocale();
-  const allRows = useMemo(
-    () => inSport.map((b) => ({ b, legs: b.legs, pct: surebetProfitPct(b.legs.map((l) => l.odds)) })),
-    [inSport],
-  );
-  const rows = useMemo(
-    () => [...visibleSurebets(allRows, selected)].sort((x, y) => y.pct - x.pct),
-    [allRows, selected],
-  );
-  const bestId = rows[0]?.b.id ?? null;
+  const rows = useMemo(() => {
+    const needle = query.trim().toLocaleLowerCase();
+    return visibleSurebets(inSport, selected)
+      .filter((b) => {
+        if (b.profitPct < minProfit) return false;
+        if (!needle) return true;
+        return [b.home.name, b.away.name, b.league, ...b.legs.map((leg) => nameOf(leg.bookmaker))]
+          .some((value) => value.toLocaleLowerCase().includes(needle));
+      })
+      .sort((x, y) => sort === "newest" ? y.foundAt - x.foundAt : y.profitPct - x.profitPct)
+      .map((b) => ({ b, pct: b.profitPct }));
+  }, [inSport, selected, query, minProfit, sort, nameOf]);
+  const bestId = rows.reduce<(typeof rows)[number] | null>((best, row) => !best || row.pct > best.pct ? row : best, null)?.b.id ?? null;
   return (
     <>
       {/* Phone: one card per match */}

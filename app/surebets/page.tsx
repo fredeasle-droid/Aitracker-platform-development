@@ -1,3 +1,4 @@
+import { getHasOddsAccess } from '@/app/access-actions'
 import { Sidebar } from '@/components/sb/Sidebar'
 import { TopBar } from '@/components/sb/TopBar'
 import { Hero } from '@/components/sb/Hero'
@@ -38,9 +39,10 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function SurebetsPage() {
-  const [data, alerts] = await Promise.all([getSbData(), getAlertPanelData()])
+  const [hasOddsAccess, alerts] = await Promise.all([getHasOddsAccess(), getAlertPanelData()])
+  const data = await getSbData(hasOddsAccess)
   return (
-    <SurebetsProvider data={data}>
+    <SurebetsProvider data={data} hasOddsAccess={hasOddsAccess}>
     <BookmakerFilterProvider>
       <GlobalHeader className="max-lg:absolute max-lg:inset-x-0 lg:hidden" />
       <div className="flex min-h-screen">

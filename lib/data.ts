@@ -9,7 +9,7 @@ import { formatKickoff, formatShortDate } from '@/lib/dates'
 import { demoOpportunities, isDemoMode } from '@/lib/demo-opportunities'
 import { getDemoBets } from '@/lib/demo-bets'
 import { getLogoMap, logoKey, scheduleLogoRefresh } from '@/lib/team-logos'
-import { MAX_OPPORTUNITIES, MAX_STORED_OPPORTUNITIES } from '@/lib/limits'
+import { MAX_OPPORTUNITIES } from '@/lib/limits'
 import { deriveCountry } from '@/lib/countries'
 import { displayLeague, isHockeySport } from '@/lib/scrapers/types'
 
@@ -35,6 +35,16 @@ export type Opportunity = {
   isDemo?: boolean
 }
 
+export function hideOpportunityOdds(o: Opportunity): Opportunity {
+  return {
+    ...o,
+    market: '',
+    player: undefined,
+    a: { ...o.a, label: '', odds: 0 },
+    b: { ...o.b, label: '', odds: 0 },
+  }
+}
+
 export type BetRow = {
   id: number
   sport: string
@@ -53,12 +63,12 @@ export type BetRow = {
 function toOpportunity(row: typeof opportunities.$inferSelect, favIds: Set<number>, now: Date, logos: Map<string, string>): Opportunity {
   const aOdds = Number(row.aOdds)
   const bOdds = Number(row.bOdds)
-  const derived = row.countryCode ? null : deriveCountry(row.league)
+  const derived = deriveCountry(row.league)
   return {
     id: row.id,
     sport: row.sport,
-    country: derived?.name ?? row.country,
-    countryCode: derived?.code ?? row.countryCode,
+    country: row.country && row.country !== 'International' ? row.country : derived?.name ?? 'International',
+    countryCode: (row.countryCode || derived?.code || 'international').toLowerCase(),
     league: displayLeague(row.league, row.sport),
     homeTeam: row.homeTeam,
     awayTeam: row.awayTeam,
@@ -133,7 +143,6 @@ export const getAllOpportunities = cache(async () => {
     return rows
       .map((r) => toOpportunity(r, favIds, now, logos))
       .sort((a, b) => b.margin - a.margin || a.id - b.id)
-      .slice(0, MAX_STORED_OPPORTUNITIES)
   } catch (error) {
     console.error('[data] opportunities unavailable', error)
     return []

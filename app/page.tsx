@@ -40,7 +40,7 @@ function homeJsonLd(locale: Locale, description: string) {
       name: SITE_NAME,
       legalName: 'ODDSLOGIC LTD',
       url: SITE_URL,
-      logo: `${SITE_URL}/apple-icon.png`,
+      logo: `${SITE_URL}/icons/bettracker-512.png`,
     },
     {
       '@context': 'https://schema.org',

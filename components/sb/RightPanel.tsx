@@ -1,7 +1,7 @@
 "use client";
 import { Clock, Trophy, Radar } from "lucide-react";
 
-import { formatPct, surebetProfitPct, teamShort } from "./data";
+import { formatPct, teamShort } from "./data";
 import { Crest } from "./Crest";
 import { AlertsPanel } from "./AlertsPanel";
 import { TelegramPanel } from "./TelegramPanel";
@@ -57,7 +57,7 @@ function LiveScanner() {
       <ul className="max-h-[420px] divide-y divide-border overflow-y-auto border-t border-border">
         {surebets.length === 0 && <li className="px-4 py-5 text-center text-[12.5px] text-muted-foreground">{t("sbNoActive")}</li>}
         {surebets.slice(0, 12).map((b) => {
-          const pct = surebetProfitPct(b.legs.map((l) => l.odds));
+          const pct = b.profitPct;
           return (
             <li key={b.id} className="flex items-center gap-2.5 px-4 py-2.5 transition-colors hover:bg-surface-elevated/50">
               <span className="flex shrink-0 -space-x-2">

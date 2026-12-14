@@ -9,6 +9,7 @@ import { getBookmaker } from "@/lib/bookmakers";
 import { useBookmakerFilter } from "./bookmaker-filter";
 import { useSurebets } from "./surebets-context";
 import { useLocale } from "@/components/locale-provider";
+import { BOOKMAKER_COUNTRY_SETS } from "@/lib/bookmaker-countries";
 import { cn } from "@/lib/utils";
 
 const categoryIcon: Record<BookmakerCategory, typeof MapPin> = { local: MapPin, exchange: ArrowLeftRight, crypto: Bitcoin, other: Globe };
@@ -96,6 +97,36 @@ function Tile({ id, name, count }: { id: BookmakerId; name: string; count: numbe
   );
 }
 
+/** One-click country picks: selects exactly the bookmakers listed for the country; click again to select all. */
+function CountryChips() {
+  const { selected, setOnly, selectAll } = useBookmakerFilter();
+  const { bookmakers } = useSurebets();
+  const known = new Set(bookmakers.map((b) => b.id));
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Land">
+      <span className="mr-1 text-[11.5px] font-semibold text-muted-foreground">Land</span>
+      {BOOKMAKER_COUNTRY_SETS.map((country) => {
+        const ids = country.ids.filter((id) => known.has(id));
+        const active = ids.length > 0 && selected.length === ids.length && ids.every((id) => selected.includes(id));
+        return (
+          <button
+            key={country.code}
+            type="button"
+            aria-pressed={active}
+            onClick={() => (active ? selectAll() : setOnly(ids))}
+            className={cn(
+              "rounded-full border px-2.5 py-1 text-[12px] font-semibold transition",
+              active ? "border-primary-glow bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:border-border-glow hover:text-foreground",
+            )}
+          >
+            {country.name} <span className="tabular-nums opacity-70">{ids.length}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function Group({ id, name, hint, ids }: { id: BookmakerCategory; name: string; hint: string; ids: BookmakerId[] }) {
   const { selected, toggleMany } = useBookmakerFilter();
   const { bookmakers, surebets } = useSurebets();
@@ -104,7 +135,7 @@ function Group({ id, name, hint, ids }: { id: BookmakerCategory; name: string; h
   const all = bookmakers.filter((b) => b.category === id).map((b) => b.id);
   const allOnCount = all.filter((x) => selected.includes(x)).length;
   const state = allOnCount === all.length ? "on" : allOnCount === 0 ? "off" : "some";
-  const countOf = (bk: BookmakerId) => surebets.filter((s) => s.legs.some((l) => l.bookmaker === bk)).length;
+  const countOf = (bk: BookmakerId) => surebets.filter((s) => s.variants?.some((variant) => variant.legs.some((leg) => leg.bookmaker === bk)) || s.legs.some((leg) => leg.bookmaker === bk) || s.alternatives.some((alternative) => alternative.bookmaker === bk)).length;
   const tiles = bookmakers
     .filter((b) => ids.includes(b.id))
     .map((b) => ({ ...b, count: countOf(b.id) }))
@@ -198,6 +229,7 @@ export function BookmakerFilter() {
               </button>
             </div>
           </div>
+          <CountryChips />
           <label className="bk-search mt-3 flex items-center gap-2 rounded-lg px-3 py-2">
             <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
             <input

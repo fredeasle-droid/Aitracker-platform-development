@@ -13,7 +13,7 @@ import { useLocale } from '@/components/locale-provider'
 import { localizedInternalHref } from '@/lib/localized-href'
 
 
-export function AccountFlow({ aside, startInLogin = false, allowTestAccess = false, returnTo }: { aside: React.ReactNode; startInLogin?: boolean; allowTestAccess?: boolean; returnTo?: string }) {
+export function AccountFlow({ startInLogin = false, allowTestAccess = false, returnTo }: { startInLogin?: boolean; allowTestAccess?: boolean; returnTo?: string }) {
   const { t, locale } = useLocale()
   const [step, setStep] = useState(1)
   const [plan, setPlan] = useState<Plan>('premium')
@@ -37,7 +37,6 @@ export function AccountFlow({ aside, startInLogin = false, allowTestAccess = fal
           returnTo={returnTo}
         />
       </div>
-      {aside}
     </div>
     <main className="min-h-dvh px-3 pb-8 pt-2 text-[#f3f6fc] sm:px-5 lg:hidden">
       <div className="mx-auto w-full max-w-[390px]">
@@ -92,7 +91,7 @@ function SignupStep({ onNext, onLogin }: { onNext: () => void; onLogin: () => vo
   <Field name="email" icon={<span className="text-[22px]">@</span>} label={t('email')} type="email" />
   <Field name="password" icon={<LockKeyhole />} label={t('password')} type="password" />
     </div>
-    <label className="mt-5 flex items-start gap-2 text-[13px] leading-5 text-[#d6deeb]"><input type="checkbox" defaultChecked className="mt-1 size-4 accent-[#159cff]" /> <span>{t('acceptPrefix')} <u className="text-[#51b5ff]">{t('termsAndPrivacy')}</u>.</span></label>
+    <label className="mt-5 flex items-start gap-2 text-[13px] leading-5 text-[#d6deeb]"><input type="checkbox" name="terms" required className="mt-1 size-4 accent-[#159cff]" /> <span>{t('ageAccept')} <Link href="/vilkaar" className="text-[#51b5ff] underline">{t('terms')}</Link> {t('and')} <Link href="/privatlivspolitik" className="text-[#51b5ff] underline">{t('privacy')}</Link>.</span></label>
     {error && <p className="mt-3 text-sm text-[#ff8290]" role="alert">{error}</p>}
   <button type="submit" disabled={isSubmitting} className="mt-5 flex min-h-13 w-full items-center justify-center gap-2 rounded-xl bg-[#138cff] text-[17px] font-bold shadow-[0_8px_22px_-10px_#138cff] disabled:cursor-not-allowed disabled:opacity-60">{isSubmitting ? t('creating') : t('createAccount')} {!isSubmitting && <ArrowRight className="size-5" />}</button>
     
@@ -101,7 +100,7 @@ function SignupStep({ onNext, onLogin }: { onNext: () => void; onLogin: () => vo
   </section></form>
 }
 
-function Field({ name, icon, label, type = 'text' }: { name: string; icon: React.ReactNode; label: string; type?: string }) { return <label className="flex h-12 items-center gap-3 rounded-xl border border-[#38506b] bg-[#081725] px-3"><span className="text-[#e3ebf8]">{icon}</span><input name={name} required type={type} placeholder={label} className="min-w-0 flex-1 bg-transparent text-[16px] text-white outline-none placeholder:text-[#e1e5ee]" /></label> }
+function Field({ name, icon, label, type = 'text' }: { name: string; icon: React.ReactNode; label: string; type?: string }) { return <label className="flex h-12 items-center gap-3 rounded-xl border border-[#38506b] bg-[#081725] px-3 focus-within:border-[#159cff]"><span aria-hidden="true" className="text-[#e3ebf8]">{icon}</span><span className="sr-only">{label}</span><input name={name} required type={type} placeholder={label} className="min-w-0 flex-1 bg-transparent text-[16px] text-white outline-none placeholder:text-[#e1e5ee]" /></label> }
 
 function PlanStep({ plan, setPlan, onBack, onNext, allowTestAccess, onTestAccess }: { plan: Plan; setPlan: (plan: Plan) => void; onBack: () => void; onNext: () => void; allowTestAccess: boolean; onTestAccess: () => void }) {
   const { t } = useLocale()

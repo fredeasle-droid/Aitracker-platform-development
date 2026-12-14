@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { getAdminState } from '@/lib/admin'
 import { cleanCookieInput, saveStoredCookie } from '@/lib/scraper-session'
-import { BETHERO_SOURCE, describeBetHeroMessages, fetchBetHeroMessages } from '@/lib/scrapers/bethero'
+import { BETHERO_SOURCE, describeBetHeroMessages, fetchBetHeroAllMessages } from '@/lib/scrapers/bethero'
 import { ODDSJAM_SOURCE, inspectOddsJamPage } from '@/lib/scrapers/oddsjam'
 import { SUREBETDANMARK_SOURCE, requestFeed } from '@/lib/scrapers/surebetdanmark'
 
@@ -40,7 +40,7 @@ export async function saveBetHeroCookie(_previous: SaveState, formData: FormData
   if (!cookie.includes('auth_session=')) return { ok: false, message: 'Teksten indeholder ingen auth_session. Kopiér cookien auth_session fra Bet Hero.' }
 
   try {
-    const messages = await fetchBetHeroMessages(cookie)
+    const messages = await fetchBetHeroAllMessages(cookie)
     const total = messages
       .map((message) => (message && typeof message === 'object' ? (message as { total?: unknown }).total : undefined))
       .find((value): value is number => typeof value === 'number')
