@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { getBetHeroMessages, getBetHeroSnapshot } from '@/lib/bethero-ingest'
-import { SITE_COUNTRIES, booksForCountry, rowsForCountry, uniqueBetHeroRows, type BetHeroBook as Book } from '@/lib/bethero-rows'
+import { SITE_COUNTRIES, booksForCountry, distinctBetHeroRows, rowsForCountry, uniqueBetHeroRows, type BetHeroBook as Book } from '@/lib/bethero-rows'
 import { AutoRefresh } from './auto-refresh'
 
 export const dynamic = 'force-dynamic'
@@ -24,9 +24,10 @@ export default async function BetHeroLivePage({ searchParams }: { searchParams: 
   const { q, land } = await searchParams
   const [messages, snapshot] = await Promise.all([getBetHeroMessages(), getBetHeroSnapshot()])
 
-  const all = uniqueBetHeroRows(messages)
+  const stored = uniqueBetHeroRows(messages)
+  const all = distinctBetHeroRows(stored)
 
-  const perCountry = SITE_COUNTRIES.map((country) => ({ country, rows: rowsForCountry(all, country) }))
+  const perCountry = SITE_COUNTRIES.map((country) => ({ country, rows: rowsForCountry(stored, country) }))
   const countryCounts = perCountry.map(({ country, rows }) => ({ ...country, count: rows.length }))
   const activeCountry = countryCounts.find((country) => country.code === land)
   const countryRows = perCountry.find(({ country }) => country.code === land)?.rows ?? all
@@ -49,7 +50,7 @@ export default async function BetHeroLivePage({ searchParams }: { searchParams: 
           <h1 className="text-balance text-2xl font-semibold text-foreground">Bet Hero live</h1>
           <p className="text-sm text-muted-foreground">
             {activeCountry
-              ? `${activeCountry.name}: begge ben hos bookmakere på landets liste. `
+              ? `${activeCountry.name}: samme rækker som Bet Heros filter for landet. `
               : 'Alle gemte rækker, uden landefilter og uden sammenlægning. '}
             Viser {rows.length} af {all.length}.
             {' '}

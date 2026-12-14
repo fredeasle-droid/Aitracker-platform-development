@@ -79,7 +79,7 @@ export function GET(request: Request) {
     }
   };
   const scheduleSend = () => { clearTimeout(flushTimer); flushTimer = setTimeout(send, 5000); };
-  const collect = (raw) => { Promise.resolve(raw instanceof Blob ? raw.arrayBuffer() : raw).then(data => pending.push(typeof data === 'string' ? { text: data } : { b64: toB64(data) })).then(scheduleSend); };
+  const collect = (raw, country) => { Promise.resolve(raw instanceof Blob ? raw.arrayBuffer() : raw).then(data => pending.push({ ...(typeof data === 'string' ? { text: data } : { b64: toB64(data) }), ...(country ? { country } : {}) })).then(scheduleSend); };
   const concat = (parts) => { const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0)); let offset = 0; for (const part of parts) { out.set(part, offset); offset += part.length; } return out; };
   const findBytes = (haystack, needle) => { outer: for (let i = 0; i <= haystack.length - needle.length; i++) { for (let j = 0; j < needle.length; j++) if (haystack[i + j] !== needle[j]) continue outer; return i; } return -1; };
   const FILTERS_KEY = [0xa7, ...encoder.encode('filters')];
@@ -106,9 +106,10 @@ export function GET(request: Request) {
     if (at < 0) return bytes;
     const start = at + ROWS_KEY.length;
     const type = bytes[start];
-    const length = type <= 0x7f ? 1 : type === 0xcc ? 2 : type === 0xcd ? 3 : 0;
+    const length = type <= 0x7f ? 1 : type === 0xcc ? 2 : type === 0xcd ? 3 : type === 0xce ? 5 : 0;
     if (!length) return bytes;
-    return concat([bytes.subarray(0, start), Uint8Array.of(rows), bytes.subarray(start + length)]);
+    const encoded = rows <= 0x7f ? Uint8Array.of(rows) : rows <= 0xffff ? Uint8Array.of(0xcd, rows >> 8, rows & 0xff) : Uint8Array.of(0xce, (rows >>> 24) & 0xff, (rows >> 16) & 0xff, (rows >> 8) & 0xff, rows & 0xff);
+    return concat([bytes.subarray(0, start), encoded, bytes.subarray(start + length)]);
   };
   const runExtra = (url, protocols) => {
     if (extraStarted || !template || !FILTERS.length) return;
@@ -121,7 +122,7 @@ export function GET(request: Request) {
       const socket = new Native(target.toString(), protocols);
       let received = 0;
       socket.addEventListener('open', () => socket.send(message));
-      socket.addEventListener('message', (event) => { received++; collect(event.data); });
+      socket.addEventListener('message', (event) => { received++; collect(event.data, code.toLowerCase()); });
       socket.addEventListener('error', () => console.warn('[BetTracker] filter', id, 'fejlede'));
       setTimeout(() => { console.log('[BetTracker] filter', id, received, 'beskeder'); status(code + ' (' + id + '): ' + received + ' beskeder', received > 0); socket.close(); }, EXTRA_LISTEN_MS);
     });

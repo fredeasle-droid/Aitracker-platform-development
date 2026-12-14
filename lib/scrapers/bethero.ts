@@ -137,12 +137,27 @@ export function fetchBetHeroMessages(cookie: string, options: BetHeroFetchOption
 
 /** With BETHERO_COUNTRY_FILTERS set, fetches the top rows of every country filter; otherwise the plain unfiltered feed. */
 export async function fetchBetHeroAllMessages(cookie: string) {
-  const filters = Object.values(getCountryFilters())
+  const filters = Object.entries(getCountryFilters())
   if (filters.length === 0) return fetchBetHeroMessages(cookie)
   const results: unknown[][] = []
   for (let i = 0; i < filters.length; i += 4) {
     const batch = filters.slice(i, i + 4)
-    results.push(...(await Promise.all(batch.map((filterId) => fetchBetHeroMessages(cookie, { filterId, rows: COUNTRY_ROWS })))))
+    results.push(
+      ...(await Promise.all(
+        batch.map(async ([code, filterId]) =>
+          (await fetchBetHeroMessages(cookie, { filterId, rows: COUNTRY_ROWS })).map((message) => tagCountry(code, message)),
+        ),
+      )),
+    )
   }
   return results.flat()
+}
+
+/** A message from one country's saved Bet Hero filter, so its rows stay apart from other countries. */
+export type CountryTaggedMessage = { __country: string; message: unknown }
+
+export const tagCountry = (code: string, message: unknown): CountryTaggedMessage => ({ __country: code.toLowerCase(), message })
+
+export function isCountryTagged(message: unknown): message is CountryTaggedMessage {
+  return Boolean(message && typeof message === 'object' && !Array.isArray(message) && typeof (message as CountryTaggedMessage).__country === 'string')
 }

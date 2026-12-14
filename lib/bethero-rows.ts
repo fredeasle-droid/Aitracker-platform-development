@@ -27,7 +27,12 @@ export type BetHeroRow = {
   seenAt?: number
   _id?: string
   parent_id?: string
+  /** Set when the row came from that country's saved Bet Hero filter. */
+  filter_country?: string
 }
+
+/** Book lists of rows taken straight from a country filter; Bet Hero already chose those bookmakers. */
+const mirroredBooks = new WeakSet<BetHeroBook[]>()
 
 function collectRows(value: unknown, rows: BetHeroRow[]) {
   if (Array.isArray(value)) {
@@ -44,10 +49,26 @@ export function uniqueBetHeroRows(messages: unknown[]): BetHeroRow[] {
   const collected: BetHeroRow[] = []
   collectRows(messages, collected)
   const unique = new Map<string, BetHeroRow>()
-  for (const row of collected) unique.set(row._id ?? `${row.parent_id ?? row.event}|${row.market_1}|${row.bet_name_1}`, row)
+  for (const row of collected) {
+    unique.set(`${row.filter_country ?? ''}:${row._id ?? `${row.parent_id ?? row.event}|${row.market_1}|${row.bet_name_1}`}`, row)
+    if (row.filter_country) {
+      if (row.books_1) mirroredBooks.add(row.books_1)
+      if (row.books_2) mirroredBooks.add(row.books_2)
+    }
+  }
   const rows = [...unique.values()].sort((a, b) => Number(b.profit ?? 0) - Number(a.profit ?? 0))
   rememberLicensedBrands(rows)
   return rows
+}
+
+/** Each surebet once, even when several country filters list it. */
+export function distinctBetHeroRows(rows: BetHeroRow[]) {
+  const unique = new Map<string, BetHeroRow>()
+  for (const row of rows) {
+    const key = row._id ?? `${row.parent_id ?? row.event}|${row.market_1}|${row.bet_name_1}`
+    if (!unique.has(key)) unique.set(key, row)
+  }
+  return [...unique.values()]
 }
 
 const LICENCE_ALIASES: Record<string, string[]> = {
@@ -129,6 +150,8 @@ function rememberLicensedBrands(rows: BetHeroRow[]) {
  * Within a country those are the same surebet, so only the most profitable row is kept.
  */
 export const rowsForCountry = (rows: BetHeroRow[], country: CountryFilter) => {
+  // Once Bet Hero's own country filters are stored, a country shows exactly what Bet Hero lists for it.
+  if (rows.some((row) => row.filter_country)) return rows.filter((row) => row.filter_country === country.code)
   const best = new Map<string, BetHeroRow>()
   for (const row of rows) {
     if (!rowMatchesCountry(row, country)) continue
@@ -140,7 +163,7 @@ export const rowsForCountry = (rows: BetHeroRow[], country: CountryFilter) => {
 }
 
 export const booksForCountry = (books: BetHeroBook[] | undefined, country?: CountryFilter) =>
-  country ? (books ?? []).filter((book) => bookMatchesCountry(book, country)) : books
+  !country || (books && mirroredBooks.has(books)) ? books : (books ?? []).filter((book) => bookMatchesCountry(book, country))
 
 export const rowMatchesCountry = (row: BetHeroRow, country: CountryFilter) =>
   (booksForCountry(row.books_1, country)?.length ?? 0) > 0 && (booksForCountry(row.books_2, country)?.length ?? 0) > 0

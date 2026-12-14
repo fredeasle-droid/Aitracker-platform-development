@@ -6,6 +6,7 @@ import { eq } from 'drizzle-orm'
 import { sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { sourceSnapshots } from '@/lib/db/schema'
+import { isCountryTagged, tagCountry } from '@/lib/scrapers/bethero'
 
 export const BETHERO_SNAPSHOT_SOURCE = 'bethero'
 export const BETHERO_CATALOG_SOURCE = 'bethero-catalog'
@@ -14,7 +15,7 @@ export type BetHeroCatalogEntry = { name: string; country?: string; category?: s
 export const BETHERO_SOCKET_URL =
   'wss://ws-prematch.betherosports.com/surebets?format=msgpack&compress=zstd&pin=1&formulas=2&view=1&sort=event-asc&rows=100&touch=1'
 
-export type BrowserMessage = { b64?: string; text?: string }
+export type BrowserMessage = { b64?: string; text?: string; country?: string }
 
 export function ingestToken() {
   const secret = process.env.BETTER_AUTH_SECRET
@@ -69,7 +70,12 @@ export function firstRows(messages: unknown[], limit = 2) {
 }
 
 export async function saveBetHeroSnapshot(rawMessages: BrowserMessage[]) {
-  return saveBetHeroMessages(rawMessages.map(decodeBrowserMessage))
+  return saveBetHeroMessages(
+    rawMessages.map((message) => {
+      const decoded = decodeBrowserMessage(message)
+      return typeof message.country === 'string' && /^[a-z]{2}$/.test(message.country) ? tagCountry(message.country, decoded) : decoded
+    }),
+  )
 }
 
 export async function saveBetHeroCatalog(entries: BetHeroCatalogEntry[]) {
@@ -96,28 +102,45 @@ type StoredRow = {
   live?: boolean
   seenAt?: number
   fresh_until?: number
+  filter_country?: string
 }
 
-const rowKey = (row: StoredRow) => row._id ?? `${row.parent_id ?? row.event}|${row.market_1}|${row.bet_name_1}`
+/** A row that a country's filter has not resent for this long, while that filter kept sending, is gone from Bet Hero. */
+const COUNTRY_STALE_MS = 5 * 60 * 1000
+
+const baseKey = (row: StoredRow) => row._id ?? `${row.parent_id ?? row.event}|${row.market_1}|${row.bet_name_1}`
+const scopedKey = (country: string | undefined, id: string) => (country ? `${country}:${id}` : id)
+const rowKey = (row: StoredRow) => scopedKey(row.filter_country, baseKey(row))
 
 // Bet Hero only sends a row when it changes and announces removals in `gone`,
 // so the current state has to be rebuilt from every message, not just the latest ones.
-function applyMessage(state: Map<string, StoredRow>, message: unknown, now: number, touched?: Set<string>) {
+// Messages from a country's saved filter are kept per country, exactly as Bet Hero lists them there.
+function applyMessage(state: Map<string, StoredRow>, message: unknown, now: number, country?: string) {
+  if (isCountryTagged(message)) return applyMessage(state, message.message, now, message.__country)
   if (Array.isArray(message)) {
     for (const item of message) {
-      if (Array.isArray(item)) applyMessage(state, item, now, touched)
+      if (Array.isArray(item)) applyMessage(state, item, now, country)
       else if (item && typeof item === 'object') {
         const row = item as StoredRow
         if (typeof row.event === 'string' && row.books_1) {
-          const key = rowKey(row)
-          state.set(key, { ...row, seenAt: row.seenAt ?? now })
-          touched?.add(key)
+          const tagged = country ? { ...row, filter_country: country } : row
+          state.set(rowKey(tagged), { ...tagged, seenAt: row.seenAt ?? now })
         }
       }
     }
   } else if (message && typeof message === 'object') {
     const gone = (message as { gone?: unknown }).gone
-    if (Array.isArray(gone)) for (const id of gone) if (typeof id === 'string') state.delete(id)
+    if (Array.isArray(gone)) for (const id of gone) if (typeof id === 'string') state.delete(scopedKey(country, id))
+  }
+}
+
+function dropStaleCountryRows(state: Map<string, StoredRow>) {
+  const latest = new Map<string, number>()
+  for (const row of state.values()) {
+    if (row.filter_country) latest.set(row.filter_country, Math.max(latest.get(row.filter_country) ?? 0, row.seenAt ?? 0))
+  }
+  for (const [key, row] of state) {
+    if (row.filter_country && (row.seenAt ?? 0) < (latest.get(row.filter_country) ?? 0) - COUNTRY_STALE_MS) state.delete(key)
   }
 }
 
@@ -133,6 +156,7 @@ export async function saveBetHeroMessages(messages: unknown[]) {
   for (const message of previous) applyMessage(state, message, existing?.updatedAt.getTime() ?? now)
   const before = state.size
   for (const message of messages) applyMessage(state, message, now)
+  dropStaleCountryRows(state)
 
   // Each country is a separate Bet Hero filter, so one batch never lists every stored row.
   // Rows are removed by `gone` messages, kickoff or live start, never by age or absence from a batch.
