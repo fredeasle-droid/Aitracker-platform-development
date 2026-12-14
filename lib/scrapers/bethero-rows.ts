@@ -2,6 +2,7 @@ import 'server-only'
 import { getBetHeroMessages } from '@/lib/bethero-ingest'
 import { BOOKMAKER_COUNTRIES, deriveCountry } from '@/lib/countries'
 import { bookmakerKey } from '@/lib/local-bookmakers'
+import { MAX_REALISTIC_PROFIT_PCT } from '@/lib/limits'
 import { displaySport, splitTeams, type ScrapedLeg, type ScrapedSurebet } from './types'
 
 type BetHeroBook = { name?: string }
@@ -21,6 +22,7 @@ type BetHeroRow = {
   market_1?: string
   market_2?: string
   bet_name_1?: string
+  bet_name_2?: string
   bet_name_short_1?: string
   bet_name_short_2?: string
   adjusted_odds_1?: number
@@ -32,6 +34,17 @@ type BetHeroRow = {
 }
 
 const baseName = (name: string) => name.replace(/\s*\(.*?\)\s*$/, '').trim()
+
+function lineOf(betName: string | undefined) {
+  const match = betName?.match(/([+-]?\d+(?:\.\d+)?)\s*$/)?.[1]
+  return match === undefined ? null : Number(match)
+}
+
+function legLabel(short: string, betName: string | undefined, line: number | null, market: string | null) {
+  const rawLine = betName?.match(/([+-]?\d+(?:\.\d+)?)\s*$/)?.[1]
+  const pick = line !== null && rawLine && !/\d/.test(short) ? `${short} ${rawLine}` : short
+  return market ? `${pick} (${market})` : pick
+}
 
 function listBooks(books: BetHeroBook[] | undefined) {
   const unique = new Map<string, string>()
@@ -61,17 +74,34 @@ function parseRow(row: BetHeroRow, now: number): ScrapedSurebet[] {
 
   const teams = splitTeams(row.event ?? '')
   const profit = Number(row.profit)
-  const oddsA = Number(row.adjusted_odds_1 ?? row.odds_1)
-  const oddsB = Number(row.adjusted_odds_2 ?? row.odds_2)
-  if (!teams || !(profit > 0) || !(oddsA > 1) || !(oddsB > 1)) return []
+  // Show the odds the bookmaker actually lists; adjusted odds have exchange commission subtracted.
+  const oddsA = Number(row.odds_1 ?? row.adjusted_odds_1)
+  const oddsB = Number(row.odds_2 ?? row.adjusted_odds_2)
+  if (!teams || !(profit > 0) || profit > MAX_REALISTIC_PROFIT_PCT || !(oddsA > 1) || !(oddsB > 1)) return []
 
   const booksA = listBooks(row.books_1)
   const booksB = listBooks(row.books_2)
   if (!booksA.length || !booksB.length) return []
 
-  const line = row.bet_name_1?.match(/([+-]?\d+(?:\.\d+)?)\s*$/)?.[1]
-  const baseMarket = row.market_1 || row.market_2 || 'Marked'
-  const market = line ? `${baseMarket} ${Math.abs(Number(line))}` : baseMarket
+  const marketA = row.market_1 || row.market_2 || 'Marked'
+  const marketB = row.market_2 || row.market_1 || 'Marked'
+  const lineA = lineOf(row.bet_name_1)
+  const lineB = lineOf(row.bet_name_2)
+  const sameMarket = marketA.toLowerCase() === marketB.toLowerCase()
+  const sameLine = (lineA === null && lineB === null) || (lineA !== null && lineB !== null && Math.abs(lineA) === Math.abs(lineB))
+  const shortA = row.bet_name_short_1 || 'Udfald 1'
+  const shortB = row.bet_name_short_2 || 'Udfald 2'
+  let market: string
+  let labelA = shortA
+  let labelB = shortB
+  if (sameMarket && sameLine) {
+    market = lineA !== null ? `${marketA} ${Math.abs(lineA)}` : marketA
+  } else {
+    // The legs cover different lines or markets, so each pick carries its own line/market.
+    market = sameMarket ? marketA : `${marketA} / ${marketB}`
+    labelA = legLabel(shortA, row.bet_name_1, lineA, sameMarket ? null : marketA)
+    labelB = legLabel(shortB, row.bet_name_2, lineB, sameMarket ? null : marketB)
+  }
   const derivedCountry = deriveCountry([row.country_name, row.country, row.league].filter(Boolean).join(' '))
   const rawCountryCode = (row.country_code ?? row.countryCode)?.trim().toLowerCase()
   const countryCode = rawCountryCode === 'gb' || rawCountryCode === 'uk' ? derivedCountry?.code ?? 'gb-eng' : rawCountryCode || derivedCountry?.code || 'international'
@@ -84,8 +114,8 @@ function parseRow(row: BetHeroRow, now: number): ScrapedSurebet[] {
     for (const bookB of booksB) {
       if (bookmakerKey(bookA) === bookmakerKey(bookB)) continue
       const legs: ScrapedLeg[] = [
-        { label: row.bet_name_short_1 || 'Udfald 1', bookmaker: bookA, odds: oddsA },
-        { label: row.bet_name_short_2 || 'Udfald 2', bookmaker: bookB, odds: oddsB },
+        { label: labelA, bookmaker: bookA, odds: oddsA },
+        { label: labelB, bookmaker: bookB, odds: oddsB },
       ]
       result.push({
         source: 'bethero',

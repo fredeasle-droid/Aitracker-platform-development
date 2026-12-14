@@ -2,7 +2,7 @@ import 'server-only'
 import { getAllOpportunities, type Opportunity } from '@/lib/data'
 import { getBetHeroCatalog, getBetHeroMessages } from '@/lib/bethero-ingest'
 import { FILTER_BOOKMAKERS } from '@/lib/bookmaker-filter'
-import { MAX_COUNTRY_OPPORTUNITIES } from '@/lib/limits'
+import { KICKOFF_TOLERANCE_MS, MAX_COUNTRY_OPPORTUNITIES, MAX_REALISTIC_PROFIT_PCT } from '@/lib/limits'
 import { displaySport } from '@/lib/scrapers/types'
 import { LOCAL_BOOKMAKERS, LOCAL_IDS, bookmakerKey } from '@/lib/local-bookmakers'
 import { BOOKMAKER_COUNTRY_SETS, COUNTRY_BOOKMAKER_NAMES } from '@/lib/bookmaker-countries'
@@ -32,9 +32,11 @@ const hasRealBookmakers = (o: Opportunity) =>
   [o.a.bookmaker, o.b.bookmaker].every((name) => bookmakerKey(name).length > 1 && !NOT_A_BOOKMAKER.test(name))
 
 const marketKey = (o: Opportunity) =>
-  [o.countryCode, o.homeTeam, o.awayTeam, o.league, o.kickoffLabel, o.market, o.player ?? '', [o.a.label, o.b.label].sort().join('/')]
+  [o.countryCode, o.homeTeam, o.awayTeam, o.league, o.market, o.player ?? '', [o.a.label, o.b.label].sort().join('/')]
     .join('|')
     .toLowerCase()
+
+const isRealistic = (o: Opportunity) => o.margin > 0 && o.margin <= MAX_REALISTIC_PROFIT_PCT
 
 type Group = { primary: Opportunity; alternatives: LegAlternative[]; variants: Opportunity[] }
 
@@ -43,13 +45,18 @@ type Group = { primary: Opportunity; alternatives: LegAlternative[]; variants: O
  * margin as the card, and list the other bookmakers offering each pick as alternatives.
  */
 function groupOpportunities(list: Opportunity[]): Group[] {
-  const byMarket = new Map<string, Group>()
+  const byMarket = new Map<string, Group[]>()
+  const groups: Group[] = []
 
   for (const o of [...list].sort((x, y) => y.margin - x.margin)) {
     const key = marketKey(o)
-    const group = byMarket.get(key)
+    const candidates = byMarket.get(key) ?? []
+    const group = candidates.find((g) => Math.abs(g.primary.kickoffTs - o.kickoffTs) <= KICKOFF_TOLERANCE_MS)
     if (!group) {
-      byMarket.set(key, { primary: o, alternatives: [], variants: [o] })
+      const created = { primary: o, alternatives: [], variants: [o] }
+      candidates.push(created)
+      groups.push(created)
+      byMarket.set(key, candidates)
       continue
     }
 
@@ -65,7 +72,7 @@ function groupOpportunities(list: Opportunity[]): Group[] {
     }
   }
 
-  return [...byMarket.values()]
+  return groups
 }
 
 function categoryOf(key: string): BookmakerCategory {
@@ -135,7 +142,7 @@ export async function getSbData(hasOddsAccess = false): Promise<SbData> {
     getBetHeroCatalog().catch(() => []),
     getBetHeroMessages().catch(() => []),
   ])
-  const all = opportunities.filter(hasRealBookmakers)
+  const all = opportunities.filter((o) => hasRealBookmakers(o) && isRealistic(o))
   const now = Date.now()
   const fresh = [...all].sort((a, b) => b.createdTs - a.createdTs)
   const grouped = groupOpportunities(all).sort((a, b) => b.primary.margin - a.primary.margin)
