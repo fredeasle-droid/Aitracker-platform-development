@@ -31,9 +31,6 @@ export type BetHeroRow = {
   filter_country?: string
 }
 
-/** Book lists of rows taken straight from a country filter; Bet Hero already chose those bookmakers. */
-const mirroredBooks = new WeakSet<BetHeroBook[]>()
-
 function collectRows(value: unknown, rows: BetHeroRow[]) {
   if (Array.isArray(value)) {
     for (const item of value) collectRows(item, rows)
@@ -51,10 +48,6 @@ export function uniqueBetHeroRows(messages: unknown[]): BetHeroRow[] {
   const unique = new Map<string, BetHeroRow>()
   for (const row of collected) {
     unique.set(`${row.filter_country ?? ''}:${row._id ?? `${row.parent_id ?? row.event}|${row.market_1}|${row.bet_name_1}`}`, row)
-    if (row.filter_country) {
-      if (row.books_1) mirroredBooks.add(row.books_1)
-      if (row.books_2) mirroredBooks.add(row.books_2)
-    }
   }
   const rows = [...unique.values()].sort((a, b) => Number(b.profit ?? 0) - Number(a.profit ?? 0))
   rememberLicensedBrands(rows)
@@ -115,15 +108,19 @@ export const SITE_COUNTRIES: CountryFilter[] = Object.values(LOCALES).map(({ cou
 /** "Betano (PT)" is the Portuguese licence; it must not count as Betano in Denmark. */
 const licenceSuffix = (name: string) => name.match(/\(([^)]*)\)\s*$/)?.[1].trim().toLowerCase()
 
+/** A bookmaker counts in a country only when it is on that country's list; countries without a list accept their own licence suffix. */
 const bookMatchesCountry = (book: BetHeroBook, country: CountryFilter) => {
   if (!book.name) return false
-  const licence = licenceSuffix(book.name)
-  if (licence) return country.licences.has(licence)
   const key = bookmakerKey(book.name)
+  if (key.length < 2) return false
+  const onList = country.idSet.size === 0 || country.idSet.has(key)
+  const licence = licenceSuffix(book.name)
+  if (licence) return country.licences.has(licence) && onList
+  if (country.idSet.size === 0) return false
   // When Bet Hero lists "Betano (DK)", the plain "Betano" is another licence (usually .com) and not the Danish one.
   if (licensedBrands.get(country.code)?.has(key)) return false
-  return country.idSet.has(key)
-  }
+  return onList
+}
 
 /** Brands that Bet Hero lists with a licence suffix per site country, taken from the latest feed. */
 let licensedBrands = new Map<string, Set<string>>()
@@ -145,25 +142,57 @@ function rememberLicensedBrands(rows: BetHeroRow[]) {
   licensedBrands = next
 }
 
+const normalize = (text?: string) => (text ?? '').trim().toLowerCase().replace(/\s+/g, ' ')
+
 /**
- * Bet Hero splits one bet into several rows, one per group of bookmakers with the same odds.
- * Within a country those are the same surebet, so only the most profitable row is kept.
+ * Same match and the exact same market and line ("Over 2.5" vs "Under 2.5"); "Over 3.5" is another market.
+ * The two outcomes are sorted so a row with the legs swapped still lands in the same group.
+ */
+export const marketKey = (row: BetHeroRow) =>
+  [
+    normalize(row.event),
+    row.start ?? '',
+    normalize(row.market_1),
+    ...[normalize(row.bet_name_1), normalize(row.bet_name_2)].sort(),
+  ].join('|')
+
+const byProfit = (a: BetHeroRow, b: BetHeroRow) => Number(b.profit ?? 0) - Number(a.profit ?? 0)
+
+/**
+ * Every row a country can play: Bet Hero's own filter for the country when stored, and always limited to
+ * bookmakers on the country's list. Rows on the same match and market are kept so they can be shown as options.
  */
 export const rowsForCountry = (rows: BetHeroRow[], country: CountryFilter) => {
-  // Once Bet Hero's own country filters are stored, a country shows exactly what Bet Hero lists for it.
-  if (rows.some((row) => row.filter_country)) return rows.filter((row) => row.filter_country === country.code)
-  const best = new Map<string, BetHeroRow>()
-  for (const row of rows) {
-    if (!rowMatchesCountry(row, country)) continue
-    const key = [row.parent_id ?? row.event, row.market_1, row.bet_name_1, row.bet_name_2].join('|')
-    const current = best.get(key)
-    if (!current || Number(row.profit ?? 0) > Number(current.profit ?? 0)) best.set(key, row)
-  }
-  return [...best.values()].sort((a, b) => Number(b.profit ?? 0) - Number(a.profit ?? 0))
+  const source = rows.some((row) => row.filter_country) ? rows.filter((row) => row.filter_country === country.code) : rows
+  return source.filter((row) => rowMatchesCountry(row, country)).sort(byProfit)
 }
 
-export const booksForCountry = (books: BetHeroBook[] | undefined, country?: CountryFilter) =>
-  !country || (books && mirroredBooks.has(books)) ? books : (books ?? []).filter((book) => bookMatchesCountry(book, country))
+/** Rows on the same match and market, best option first; groups ordered by their best profit. */
+export function groupByMarket(rows: BetHeroRow[]) {
+  const groups = new Map<string, BetHeroRow[]>()
+  for (const row of rows) {
+    const key = marketKey(row)
+    const group = groups.get(key)
+    if (group) group.push(row)
+    else groups.set(key, [row])
+  }
+  return [...groups.entries()]
+    .map(([key, group]) => ({ key, rows: group.sort(byProfit) }))
+    .sort((a, b) => byProfit(a.rows[0]!, b.rows[0]!))
+}
+
+/** The country's bookmakers on one leg, each once; "Betano (DK)" wins over a plain "Betano" in the same list. */
+export const booksForCountry = (books: BetHeroBook[] | undefined, country?: CountryFilter) => {
+  if (!country) return books
+  const kept = new Map<string, BetHeroBook>()
+  for (const book of books ?? []) {
+    if (!bookMatchesCountry(book, country)) continue
+    const key = bookmakerKey(book.name!)
+    const current = kept.get(key)
+    if (!current || (!licenceSuffix(current.name!) && licenceSuffix(book.name!))) kept.set(key, book)
+  }
+  return [...kept.values()]
+}
 
 export const rowMatchesCountry = (row: BetHeroRow, country: CountryFilter) =>
   (booksForCountry(row.books_1, country)?.length ?? 0) > 0 && (booksForCountry(row.books_2, country)?.length ?? 0) > 0

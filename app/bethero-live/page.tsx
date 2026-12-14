@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { getBetHeroMessages, getBetHeroSnapshot } from '@/lib/bethero-ingest'
-import { SITE_COUNTRIES, booksForCountry, distinctBetHeroRows, rowsForCountry, uniqueBetHeroRows, type BetHeroBook as Book } from '@/lib/bethero-rows'
+import { SITE_COUNTRIES, booksForCountry, distinctBetHeroRows, groupByMarket, rowsForCountry, uniqueBetHeroRows, type BetHeroBook as Book } from '@/lib/bethero-rows'
 import { AutoRefresh } from './auto-refresh'
 
 export const dynamic = 'force-dynamic'
@@ -28,7 +28,7 @@ export default async function BetHeroLivePage({ searchParams }: { searchParams: 
   const all = distinctBetHeroRows(stored)
 
   const perCountry = SITE_COUNTRIES.map((country) => ({ country, rows: rowsForCountry(stored, country) }))
-  const countryCounts = perCountry.map(({ country, rows }) => ({ ...country, count: rows.length }))
+  const countryCounts = perCountry.map(({ country, rows }) => ({ ...country, count: groupByMarket(rows).length }))
   const activeCountry = countryCounts.find((country) => country.code === land)
   const countryRows = perCountry.find(({ country }) => country.code === land)?.rows ?? all
 
@@ -41,6 +41,7 @@ export default async function BetHeroLivePage({ searchParams }: { searchParams: 
           .includes(needle),
       )
     : countryRows
+  const groups = groupByMarket(rows)
 
   return (
     <main className="mx-auto flex max-w-[1600px] flex-col gap-4 p-4 md:p-6">
@@ -52,7 +53,7 @@ export default async function BetHeroLivePage({ searchParams }: { searchParams: 
             {activeCountry
               ? `${activeCountry.name}: samme rækker som Bet Heros filter for landet. `
               : 'Alle gemte rækker, uden landefilter og uden sammenlægning. '}
-            Viser {rows.length} af {all.length}.
+            Viser {groups.length} kampe og markeder ({rows.length} muligheder) af {all.length}.
             {' '}
             <Link href={`/bethero-surebets?land=${activeCountry?.code ?? 'dk'}`} className="text-primary underline underline-offset-2">
               Vis i surebet-visning
@@ -79,7 +80,7 @@ export default async function BetHeroLivePage({ searchParams }: { searchParams: 
       </header>
 
       <nav aria-label="Land" className="flex flex-wrap gap-2">
-        {[{ code: undefined, name: 'Alle', count: all.length }, ...countryCounts].map((country) => {
+        {[{ code: undefined, name: 'Alle', count: groupByMarket(all).length }, ...countryCounts].map((country) => {
           const active = country.code === activeCountry?.code
           return (
             <Link
@@ -110,15 +111,31 @@ export default async function BetHeroLivePage({ searchParams }: { searchParams: 
             </tr>
           </thead>
           <tbody>
-            {rows.map((row, index) => (
-              <tr key={row._id ?? `${row.event}-${index}`} className="border-t border-border align-top">
+            {groups.flatMap((group) => group.rows.map((row, index) => (
+              <tr
+                key={`${group.key}-${row._id ?? index}`}
+                className={`align-top ${index === 0 ? 'border-t border-border' : 'bg-muted/40'}`}
+              >
                 <td className="px-3 py-2 font-medium text-foreground">{Number(row.profit ?? 0).toFixed(2)}%</td>
-                <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{formatKickoff(row.start)}</td>
-                <td className="px-3 py-2 text-foreground">{row.event}</td>
-                <td className="px-3 py-2 text-muted-foreground">
-                  {[row.sport, row.country_name ?? row.country, row.league].filter(Boolean).join(' / ')}
-                </td>
-                <td className="px-3 py-2 text-muted-foreground">{row.market_1}</td>
+                {index === 0 ? (
+                  <>
+                    <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{formatKickoff(row.start)}</td>
+                    <td className="px-3 py-2 text-foreground">
+                      {row.event}
+                      {group.rows.length > 1 && (
+                        <div className="text-xs text-muted-foreground">{group.rows.length} muligheder på samme marked</div>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 text-muted-foreground">
+                      {[row.sport, row.country_name ?? row.country, row.league].filter(Boolean).join(' / ')}
+                    </td>
+                    <td className="px-3 py-2 text-muted-foreground">{row.market_1}</td>
+                  </>
+                ) : (
+                  <td colSpan={4} className="px-3 py-2 text-xs text-muted-foreground">
+                    Alternativ {index + 1} til samme kamp og marked
+                  </td>
+                )}
                 <td className="px-3 py-2">
                   <div className="text-foreground">
                     {row.bet_name_short_1 ?? row.bet_name_1} @ {formatOdds(row.adjusted_odds_1 ?? row.odds_1)}
@@ -132,7 +149,7 @@ export default async function BetHeroLivePage({ searchParams }: { searchParams: 
                   <div className="text-xs text-muted-foreground">{bookNames(booksForCountry(row.books_2, activeCountry))}</div>
                 </td>
               </tr>
-            ))}
+            )))}
             {rows.length === 0 && (
               <tr>
                 <td colSpan={7} className="px-3 py-8 text-center text-muted-foreground">

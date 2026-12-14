@@ -1,6 +1,6 @@
 import 'server-only'
 import { getBetHeroMessages } from '@/lib/bethero-ingest'
-import { SITE_COUNTRIES, booksForCountry, rowsForCountry, uniqueBetHeroRows, type BetHeroBook, type BetHeroRow, type CountryFilter } from '@/lib/bethero-rows'
+import { SITE_COUNTRIES, booksForCountry, groupByMarket, rowsForCountry, uniqueBetHeroRows, type BetHeroBook, type BetHeroRow, type CountryFilter } from '@/lib/bethero-rows'
 import { LOCAL_IDS, bookmakerKey } from '@/lib/local-bookmakers'
 import { displaySport } from '@/lib/scrapers/types'
 import { surebetProfitPct, type BookmakerInfo, type Leg, type Surebet, type SurebetVariant } from '@/components/sb/data'
@@ -43,30 +43,44 @@ const kickoffLabel = (start?: number) =>
 
 const distinctIds = (books: BetHeroBook[]) => [...new Set(books.map((book) => bookmakerKey(book.name ?? '')).filter((id) => id.length > 1))]
 
-function toSurebet(row: BetHeroRow, country: CountryFilter, now: number): Surebet | null {
+type PlayableRow = { row: BetHeroRow; ids1: string[]; ids2: string[]; odds1: number; odds2: number; pick1: string; pick2: string; profitPct: number }
+
+function playable(row: BetHeroRow, country: CountryFilter): PlayableRow | null {
   const ids1 = distinctIds(booksForCountry(row.books_1, country) ?? [])
   const ids2 = distinctIds(booksForCountry(row.books_2, country) ?? [])
   const odds1 = Number(row.adjusted_odds_1 ?? row.odds_1)
   const odds2 = Number(row.adjusted_odds_2 ?? row.odds_2)
   if (!ids1.length || !ids2.length || !(odds1 > 1) || !(odds2 > 1)) return null
-
   const pick1 = row.bet_name_short_1 ?? row.bet_name_1 ?? ''
   const pick2 = row.bet_name_short_2 ?? row.bet_name_2 ?? ''
-  const profitPct = surebetProfitPct([odds1, odds2])
+  return { row, ids1, ids2, odds1, odds2, pick1, pick2, profitPct: surebetProfitPct([odds1, odds2]) }
+}
+
+/** One surebet per match and market; every Bet Hero row on that exact market becomes an option under it. */
+function toSurebet(group: BetHeroRow[], country: CountryFilter, now: number): Surebet | null {
+  const options = group
+    .map((row) => playable(row, country))
+    .filter((option): option is PlayableRow => option !== null)
+    .sort((a, b) => b.profitPct - a.profitPct)
+  const best = options[0]
+  if (!best) return null
+  const { row, ids1, ids2, odds1, odds2, pick1, profitPct } = best
   const baseId = numericId(`${country.code}|${row._id ?? `${row.event}|${row.market_1}|${pick1}`}`)
 
   const variants: SurebetVariant[] = []
-  for (const a of ids1) {
-    for (const b of ids2) {
-      if (variants.length >= MAX_VARIANTS) break
-      variants.push({
-        id: baseId + variants.length,
-        profitPct,
-        legs: [
-          { bookmaker: a, pick: pick1, odds: odds1 },
-          { bookmaker: b, pick: pick2, odds: odds2 },
-        ] as [Leg, Leg],
-      })
+  for (const option of options) {
+    for (const a of option.ids1) {
+      for (const b of option.ids2) {
+        if (variants.length >= MAX_VARIANTS) break
+        variants.push({
+          id: baseId + variants.length,
+          profitPct: option.profitPct,
+          legs: [
+            { bookmaker: a, pick: option.pick1, odds: option.odds1 },
+            { bookmaker: b, pick: option.pick2, odds: option.odds2 },
+          ] as [Leg, Leg],
+        })
+      }
     }
   }
 
@@ -115,7 +129,9 @@ export async function getBetHeroCountrySbData(
 
   const perCountry = SITE_COUNTRIES.map((country) => {
     const rows = rowsForCountry(allRows, country)
-    const surebets = rows.map((row) => toSurebet(row, country, now)).filter((bet): bet is Surebet => bet !== null)
+    const surebets = groupByMarket(rows)
+      .map((group) => toSurebet(group.rows, country, now))
+      .filter((bet): bet is Surebet => bet !== null)
     return { country, rows, surebets }
   })
   const counts = perCountry
