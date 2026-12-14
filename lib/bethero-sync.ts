@@ -1,15 +1,15 @@
-import { fetchBetHeroFilterLists, describeBetHeroMessages, BETHERO_SOURCE } from '@/lib/scrapers/bethero'
-import { getBetHeroSnapshotAgeMs, saveBetHeroFilterLists } from '@/lib/bethero-ingest'
+import { fetchBetHeroAllMessages, describeBetHeroMessages, BETHERO_SOURCE } from '@/lib/scrapers/bethero'
+import { getBetHeroSnapshotAgeMs, saveBetHeroMessages } from '@/lib/bethero-ingest'
 import { recordBetHeroStatus, resolveBetHeroCookie } from '@/lib/bethero-cookie'
 import { getSessionInfo } from '@/lib/scraper-session'
 import { refreshOpportunities } from '@/lib/scanner-sync'
 
 const PUBLIC_MIN_INTERVAL_MS = 25 * 1000
-const BROWSER_FRESH_MS = 110 * 1000
+const BROWSER_FRESH_MS = 45 * 1000
 
 export type BetHeroSyncResult =
   | { ok: true; skipped: true }
-  | { ok: true; skipped?: false; saved: Awaited<ReturnType<typeof saveBetHeroFilterLists>>; summary: string }
+  | { ok: true; skipped?: false; saved: Awaited<ReturnType<typeof saveBetHeroMessages>>; summary: string }
   | { ok: false; status: number; error: string }
 
 async function isThrottled() {
@@ -26,9 +26,9 @@ export async function syncBetHero({ authorized }: { authorized: boolean }): Prom
   const cookie = await resolveBetHeroCookie()
   if (!cookie) return { ok: false, status: 503, error: 'Ingen Bet Hero-cookie gemt under Kilder' }
   try {
-    const lists = await fetchBetHeroFilterLists(cookie)
-    const saved = await saveBetHeroFilterLists(lists)
-    const summary = `${describeBetHeroMessages(lists.flatMap((list) => list.messages))} – ${saved.summary}`
+    const messages = await fetchBetHeroAllMessages(cookie)
+    const saved = await saveBetHeroMessages(messages)
+    const summary = describeBetHeroMessages(messages)
     await recordBetHeroStatus(`OK: ${summary}`)
     await refreshOpportunities().catch((error) => console.error('[bethero] opportunities refresh failed', error))
     return { ok: true, saved, summary }

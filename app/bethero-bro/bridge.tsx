@@ -14,21 +14,20 @@ export function Bridge() {
 
     async function onMessage(event: MessageEvent) {
       if (!/^https:\/\/(www\.)?betherosports\.com$/.test(event.origin)) return
-      const data = event.data as { type?: string; token?: unknown; lists?: unknown; catalog?: unknown; text?: unknown; ok?: unknown }
+      const data = event.data as { type?: string; token?: unknown; messages?: unknown; catalog?: unknown; text?: unknown; ok?: unknown }
       if (data?.type === 'bettracker-status' && typeof data.text === 'string') {
         log(data.text, data.ok !== false)
         return
       }
-      if (data?.type !== 'bettracker' || !Array.isArray(data.lists)) return
-      const codes = data.lists.map((list) => String((list as { code?: unknown })?.code ?? '?')).join(', ')
+      if (data?.type !== 'bettracker' || !Array.isArray(data.messages)) return
       try {
         const response = await fetch('/api/ingest/bethero', {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain' },
-          body: JSON.stringify({ token: data.token, lists: data.lists, catalog: data.catalog }),
+          body: JSON.stringify({ token: data.token, messages: data.messages, catalog: data.catalog }),
         })
         const text = await response.text()
-        log(`${codes}: ${text}`, response.ok)
+        log(`${data.messages.length} beskeder: ${text}`, response.ok)
         ;(event.source as Window | null)?.postMessage({ type: 'bettracker-result', ok: response.ok, text }, event.origin)
       } catch {
         log('Kunne ikke sende til BetTracker', false)
@@ -44,7 +43,7 @@ export function Bridge() {
   return (
     <main className="mx-auto flex min-h-screen max-w-xl flex-col gap-4 bg-[#06111d] px-5 py-8 text-white">
       <h1 className="text-xl font-extrabold">BetTracker modtager</h1>
-      <p className="text-sm leading-relaxed text-[#d6deeb]">Lad dette vindue stå åbent. Det sender listen fra hvert landefilter videre til BetTracker hvert andet minut.</p>
+      <p className="text-sm leading-relaxed text-[#d6deeb]">Lad dette vindue stå åbent. Det sender Bet Hero-data videre til BetTracker hvert minut.</p>
       <ul className="flex flex-col gap-2 text-sm" aria-live="polite">
         {entries.length === 0 && <li className="text-[#9fb2cc]">Venter på data…</li>}
         {entries.map((entry, index) => (
