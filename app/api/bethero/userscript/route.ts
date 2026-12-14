@@ -32,7 +32,7 @@ export function GET(request: Request) {
   const filters = Object.entries(getCountryFilters()).map(([code, id]) => ({ code: code.toUpperCase(), id }))
   const script = `// ==UserScript==
 // @name         BetTracker Bet Hero bridge
-// @version      1.${filters.length}
+// @version      2.${filters.length}
 // @updateURL    ${origin}/api/bethero/userscript
 // @downloadURL  ${origin}/api/bethero/userscript
 // @match        https://betherosports.com/*
@@ -111,13 +111,21 @@ export function GET(request: Request) {
     const encoded = rows <= 0x7f ? Uint8Array.of(rows) : rows <= 0xffff ? Uint8Array.of(0xcd, rows >> 8, rows & 0xff) : Uint8Array.of(0xce, (rows >>> 24) & 0xff, (rows >> 16) & 0xff, (rows >> 8) & 0xff, rows & 0xff);
     return concat([bytes.subarray(0, start), encoded, bytes.subarray(start + length)]);
   };
+  const EXHAUSTIVE_KEY = [0xaa, ...encoder.encode('exhaustive')];
+  const patchExhaustiveOff = (bytes) => {
+    const at = findBytes(bytes, EXHAUSTIVE_KEY);
+    if (at < 0) return bytes;
+    const out = bytes.slice();
+    if (out[at + EXHAUSTIVE_KEY.length] === 0xc3) out[at + EXHAUSTIVE_KEY.length] = 0xc2;
+    return out;
+  };
   const runExtra = (url, protocols) => {
     if (extraStarted || !template || !FILTERS.length) return;
     extraStarted = true;
     const target = new URL(String(url));
     target.searchParams.set('rows', String(EXTRA_ROWS));
     FILTERS.forEach(({ code, id }) => {
-      const message = patchFilter(patchRows(template, EXTRA_ROWS), id);
+      const message = patchFilter(patchExhaustiveOff(patchRows(template, EXTRA_ROWS)), id);
       if (!message) { console.warn('[BetTracker] kunne ikke bygge abonnement for filter', id); status(code + ' (' + id + '): kunne ikke bygge abonnement', false); return; }
       const socket = new Native(target.toString(), protocols);
       let received = 0;
