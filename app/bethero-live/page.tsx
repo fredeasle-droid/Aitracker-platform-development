@@ -1,109 +1,16 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { getBetHeroMessages, getBetHeroSnapshot } from '@/lib/bethero-ingest'
-import { BOOKMAKER_COUNTRY_SETS } from '@/lib/bookmaker-countries'
-import { LOCALES } from '@/lib/i18n'
-import { bookmakerKey } from '@/lib/local-bookmakers'
+import { SITE_COUNTRIES, booksForCountry, rowMatchesCountry, uniqueBetHeroRows, type BetHeroBook as Book, type CountryFilter } from '@/lib/bethero-rows'
 import { AutoRefresh } from './auto-refresh'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Bet Hero live', robots: { index: false, follow: false } }
 
-type Book = { name?: string }
-type Row = {
-  event?: string
-  league?: string
-  sport?: string
-  country?: string
-  country_name?: string
-  start?: number
-  profit?: number
-  market_1?: string
-  bet_name_1?: string
-  bet_name_2?: string
-  bet_name_short_1?: string
-  bet_name_short_2?: string
-  adjusted_odds_1?: number
-  adjusted_odds_2?: number
-  odds_1?: number
-  odds_2?: number
-  books_1?: Book[]
-  books_2?: Book[]
-  _id?: string
-  parent_id?: string
-}
-
-function collectRows(value: unknown, rows: Row[]) {
-  if (Array.isArray(value)) {
-    for (const item of value) collectRows(item, rows)
-  } else if (value && typeof value === 'object') {
-    const candidate = value as Row
-    if (typeof candidate.event === 'string' && candidate.books_1) rows.push(candidate)
-    else for (const inner of Object.values(value)) collectRows(inner, rows)
-  }
-}
-
 const bookNames = (books?: Book[]) => [...new Set((books ?? []).map((book) => book.name?.trim()).filter(Boolean))].join(', ')
 const formatOdds = (value?: number) => (typeof value === 'number' ? value.toFixed(2) : '-')
 const formatKickoff = (start?: number) =>
   start ? new Date(start * 1000).toLocaleString('da-DK', { timeZone: 'Europe/Copenhagen', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-'
-
-const LICENCE_ALIASES: Record<string, string[]> = {
-  dk: ['denmark', 'danmark'],
-  se: ['sweden', 'sverige'],
-  de: ['germany', 'deutschland', 'tyskland'],
-  es: ['spain', 'espana', 'españa', 'spanien'],
-  fi: ['finland', 'suomi'],
-  it: ['italy', 'italia', 'italien'],
-  fr: ['france', 'frankrig'],
-  tr: ['turkey', 'turkiye', 'türkiye', 'tyrkiet'],
-  hu: ['hungary', 'magyarorszag', 'ungarn'],
-  pt: ['portugal'],
-  nl: ['netherlands', 'nederland', 'holland'],
-  ar: ['argentina', 'argentinien'],
-  mx: ['mexico', 'méxico'],
-  br: ['brazil', 'brasil', 'brasilien'],
-  cz: ['czech', 'czechia', 'czech republic', 'cesko', 'česko', 'tjekkiet'],
-  hr: ['croatia', 'hrvatska', 'kroatien'],
-  gr: ['greece', 'hellas', 'ellada', 'grækenland', 'graekenland'],
-  at: ['austria', 'österreich', 'osterreich', 'oesterreich', 'østrig', 'ostrig'],
-  sk: ['slovakia', 'slovensko', 'slovakiet'],
-  ch: ['switzerland', 'schweiz', 'suisse', 'svizzera'],
-  gb: ['uk', 'england'],
-  be: ['belgium', 'belgie', 'belgië', 'belgique', 'belgien'],
-}
-
-type CountryFilter = { code: string; name: string; idSet: Set<string>; licences: Set<string> }
-
-const regionNames = new Intl.DisplayNames(['da'], { type: 'region' })
-
-/** The 24 markets of the site; countries with a bookmaker list also match unsuffixed names on that list. */
-const SITE_COUNTRIES: CountryFilter[] = Object.values(LOCALES).map(({ countryCode }) => {
-  const code = countryCode.toLowerCase()
-  const list = BOOKMAKER_COUNTRY_SETS.find((country) => country.code === code)
-  return {
-    code,
-    name: list?.name ?? regionNames.of(countryCode) ?? countryCode,
-    idSet: new Set(list?.ids ?? []),
-    licences: new Set([code, ...(LICENCE_ALIASES[code] ?? [])]),
-  }
-})
-
-/** "Betano (PT)" is the Portuguese licence; it must not count as Betano in Denmark. */
-const licenceSuffix = (name: string) => name.match(/\(([^)]*)\)\s*$/)?.[1].trim().toLowerCase()
-
-const bookMatchesCountry = (book: Book, country: CountryFilter) => {
-  if (!book.name) return false
-  const licence = licenceSuffix(book.name)
-  if (licence) return country.licences.has(licence)
-  return country.idSet.has(bookmakerKey(book.name))
-}
-
-const booksForCountry = (books: Book[] | undefined, country?: CountryFilter) =>
-  country ? (books ?? []).filter((book) => bookMatchesCountry(book, country)) : books
-
-const rowMatchesCountry = (row: Row, country: CountryFilter) =>
-  (booksForCountry(row.books_1, country)?.length ?? 0) > 0 && (booksForCountry(row.books_2, country)?.length ?? 0) > 0
 
 const liveHref = (land?: string, q?: string) => {
   const params = new URLSearchParams()
@@ -117,11 +24,7 @@ export default async function BetHeroLivePage({ searchParams }: { searchParams: 
   const { q, land } = await searchParams
   const [messages, snapshot] = await Promise.all([getBetHeroMessages(), getBetHeroSnapshot()])
 
-  const collected: Row[] = []
-  collectRows(messages, collected)
-  const unique = new Map<string, Row>()
-  for (const row of collected) unique.set(row._id ?? `${row.parent_id ?? row.event}|${row.market_1}|${row.bet_name_1}`, row)
-  const all = [...unique.values()].sort((a, b) => Number(b.profit ?? 0) - Number(a.profit ?? 0))
+  const all = uniqueBetHeroRows(messages)
 
   const withCount = (country: CountryFilter) => ({ ...country, count: all.filter((row) => rowMatchesCountry(row, country)).length })
   const countryCounts = SITE_COUNTRIES.map(withCount)
@@ -149,7 +52,11 @@ export default async function BetHeroLivePage({ searchParams }: { searchParams: 
               ? `${activeCountry.name}: begge ben hos bookmakere på landets liste. `
               : 'Alle gemte rækker, uden landefilter og uden sammenlægning. '}
             Viser {rows.length} af {all.length}.
-            {snapshot ? ` Sidst opdateret ${snapshot.updatedAt.toLocaleTimeString('da-DK', { timeZone: 'Europe/Copenhagen' })}.` : ' Ingen data gemt endnu.'}
+            {' '}
+            <Link href={`/bethero-surebets?land=${activeCountry?.code ?? 'dk'}`} className="text-primary underline underline-offset-2">
+              Vis i surebet-visning
+            </Link>
+            .{snapshot ? ` Sidst opdateret ${snapshot.updatedAt.toLocaleTimeString('da-DK', { timeZone: 'Europe/Copenhagen' })}.` : ' Ingen data gemt endnu.'}
           </p>
         </div>
         <form className="flex gap-2" action="/bethero-live">
