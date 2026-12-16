@@ -32,7 +32,7 @@ export function GET(request: Request) {
   const filters = Object.entries(getCountryFilters()).map(([code, id]) => ({ code: code.toUpperCase(), id }))
   const script = `// ==UserScript==
 // @name         BetTracker Bet Hero bridge
-// @version      2.${filters.length}
+// @version      3.${filters.length}
 // @updateURL    ${origin}/api/bethero/userscript
 // @downloadURL  ${origin}/api/bethero/userscript
 // @match        https://betherosports.com/*
@@ -53,6 +53,7 @@ export function GET(request: Request) {
   let flushTimer = null;
   let template = null;
   let extraStarted = false;
+  let lastSocket = null;
   const scanCatalog = () => {
     const found = new Map();
     document.querySelectorAll('[data-bookmaker], [data-bookmaker-name], [role="option"]').forEach((node) => {
@@ -122,6 +123,7 @@ export function GET(request: Request) {
   const runExtra = (url, protocols) => {
     if (extraStarted || !template || !FILTERS.length) return;
     extraStarted = true;
+    setTimeout(() => { extraStarted = false; }, 50000);
     const target = new URL(String(url));
     target.searchParams.set('rows', String(EXTRA_ROWS));
     FILTERS.forEach(({ code, id }) => {
@@ -141,9 +143,11 @@ export function GET(request: Request) {
       const bytes = raw instanceof ArrayBuffer ? new Uint8Array(raw) : ArrayBuffer.isView(raw) ? new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength) : null;
       if (!bytes || findBytes(bytes, FILTERS_KEY) < 0) return;
       template = bytes.slice();
+      lastSocket = { url, protocols };
       runExtra(url, protocols);
     });
   };
+  setInterval(() => { if (template && lastSocket) runExtra(lastSocket.url, lastSocket.protocols); }, 60000);
   window.addEventListener('message', (event) => { if (event.origin === new URL(BRIDGE).origin && event.data?.type === 'bettracker-ready') send(); });
   const Native = window.WebSocket;
   window.WebSocket = class extends Native {
