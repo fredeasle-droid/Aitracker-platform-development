@@ -111,15 +111,9 @@ const licenceSuffix = (name: string) => name.match(/\(([^)]*)\)\s*$/)?.[1].trim(
 /** A bookmaker counts in a country only when it is on that country's list; countries without a list accept their own licence suffix. */
 const bookMatchesCountry = (book: BetHeroBook, country: CountryFilter) => {
   if (!book.name) return false
-  const key = bookmakerKey(book.name)
-  if (key.length < 2) return false
-  const onList = country.idSet.size === 0 || country.idSet.has(key)
   const licence = licenceSuffix(book.name)
-  if (licence) return country.licences.has(licence) && onList
-  if (country.idSet.size === 0) return false
-  // When Bet Hero lists "Betano (DK)", the plain "Betano" is another licence (usually .com) and not the Danish one.
-  if (licensedBrands.get(country.code)?.has(key)) return false
-  return onList
+  if (licence) return country.licences.has(licence)
+  return country.idSet.has(bookmakerKey(book.name))
 }
 
 /** Brands that Bet Hero lists with a licence suffix per site country, taken from the latest feed. */
