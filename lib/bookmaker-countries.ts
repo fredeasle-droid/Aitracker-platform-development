@@ -76,6 +76,15 @@ export const COUNTRY_BOOKMAKER_NAMES: Record<string, string> = {
   hollandcasino: 'Holland Casino',
 }
 
+/** Bookmakers Bethero shows with the country code in the name for a country, e.g. "bwin (BE)". Taken from the screenshots. */
+export const COUNTRY_CODE_LABELLED_IDS: Record<string, string[]> = {
+  sk: ['fortuna', 'tipsport'],
+  be: ['bwin', 'stanleybet', '711', 'bingoal', 'unibet', 'meridianbet', 'bet777', 'ladbrokes', 'starsport'],
+}
+
+export const withCountryCode = (countryCode: string | undefined, id: string, name: string) =>
+  countryCode && COUNTRY_CODE_LABELLED_IDS[countryCode]?.includes(id) ? `${name} (${countryCode.toUpperCase()})` : name
+
 export const BOOKMAKER_COUNTRY_SETS: { code: string; name: string; ids: string[] }[] = [
   { code: 'dk', name: 'Danmark', ids: [...LOCAL_IDS] },
   {
