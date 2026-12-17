@@ -27,7 +27,7 @@ export async function syncBetHero({ authorized }: { authorized: boolean }): Prom
   if (!cookie) return { ok: false, status: 503, error: 'Ingen Bet Hero-cookie gemt under Kilder' }
   try {
     const messages = await fetchBetHeroAllMessages(cookie)
-    const saved = await saveBetHeroMessages(messages)
+    const saved = await saveBetHeroMessages(messages, { replace: true })
     const summary = describeBetHeroMessages(messages)
     await recordBetHeroStatus(`OK: ${summary}`)
     await refreshOpportunities().catch((error) => console.error('[bethero] opportunities refresh failed', error))

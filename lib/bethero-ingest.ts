@@ -121,11 +121,12 @@ function applyMessage(state: Map<string, StoredRow>, message: unknown, now: numb
   }
 }
 
-export async function saveBetHeroMessages(messages: unknown[]) {
+// replace: true when the messages are a complete fresh subscription (server fetch), so rows stored by earlier runs must not survive.
+export async function saveBetHeroMessages(messages: unknown[], { replace = false }: { replace?: boolean } = {}) {
   const [existing] = await db.select({ payload: sourceSnapshots.payload, updatedAt: sourceSnapshots.updatedAt }).from(sourceSnapshots).where(eq(sourceSnapshots.source, BETHERO_SNAPSHOT_SOURCE)).limit(1)
   let previous: unknown[] = []
   try {
-    if (existing?.payload) previous = JSON.parse(existing.payload) as unknown[]
+    if (existing?.payload && !replace) previous = JSON.parse(existing.payload) as unknown[]
   } catch {}
 
   const now = Date.now()
