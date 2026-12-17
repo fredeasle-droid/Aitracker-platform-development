@@ -126,14 +126,32 @@ export async function saveBetHeroMessages(messages: unknown[], { replace = false
   const [existing] = await db.select({ payload: sourceSnapshots.payload, updatedAt: sourceSnapshots.updatedAt }).from(sourceSnapshots).where(eq(sourceSnapshots.source, BETHERO_SNAPSHOT_SOURCE)).limit(1)
   let previous: unknown[] = []
   try {
-    if (existing?.payload && !replace) previous = JSON.parse(existing.payload) as unknown[]
+    if (existing?.payload) previous = JSON.parse(existing.payload) as unknown[]
   } catch {}
 
   const now = Date.now()
+  const previousState = new Map<string, StoredRow>()
+  for (const message of previous) applyMessage(previousState, message, existing?.updatedAt.getTime() ?? now)
+  const before = previousState.size
+
   const state = new Map<string, StoredRow>()
-  for (const message of previous) applyMessage(state, message, existing?.updatedAt.getTime() ?? now)
-  const before = state.size
-  for (const message of messages) applyMessage(state, message, now)
+  if (!replace) for (const [key, row] of previousState) state.set(key, row)
+  const touched = new Set<string>()
+  for (const message of messages) applyMessage(state, message, now, touched)
+
+  // A server fetch only reaches the top of Bet Hero's profit-sorted feed before it stops.
+  // Everything at or above the lowest profit received is therefore fully mirrored (rows Bet Hero dropped disappear),
+  // while older rows below that line were never re-checked and are kept until they gone/kick off.
+  if (replace && touched.size > 0) {
+    let cutoff = Number.POSITIVE_INFINITY
+    for (const key of touched) {
+      const profit = Number(state.get(key)?.profit)
+      if (Number.isFinite(profit) && profit < cutoff) cutoff = profit
+    }
+    for (const [key, row] of previousState) {
+      if (!state.has(key) && Number(row.profit) < cutoff) state.set(key, row)
+    }
+  }
 
   // Each country is a separate Bet Hero filter, so one batch never lists every stored row.
   // Rows are removed by `gone` messages, kickoff or live start, never by age or absence from a batch.

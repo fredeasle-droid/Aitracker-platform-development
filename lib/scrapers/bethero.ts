@@ -9,6 +9,7 @@ const MAX_FEED_ROWS = 10000
 export const COUNTRY_ROWS = 10000
 const SOCKET_HEADERS = { Origin: 'https://betherosports.com', 'User-Agent': 'Mozilla/5.0' }
 const SETTLE_AFTER_ROWS_MS = 1500
+const FEED_WAIT_MS = 22000
 
 const socketUrl = (rows: number) =>
   `wss://ws-prematch.betherosports.com/ws/surebets?format=msgpack&compress=zstd&pin=1&formulas=2&view=1&sort=profit-desc&rows=${rows}&touch=1`
@@ -159,7 +160,7 @@ function tagCountry(value: unknown, code: string): unknown {
 /** With BETHERO_COUNTRY_FILTERS set, fetches every country filter exactly as Bet Hero shows it; otherwise the plain unfiltered feed. */
 export async function fetchBetHeroAllMessages(cookie: string) {
   if (process.env.BETHERO_USE_SAVED_FILTERS !== '1') {
-    const feed = await fetchBetHeroMessages(cookie, { rows: MAX_FEED_ROWS })
+    const feed = await fetchBetHeroMessages(cookie, { rows: MAX_FEED_ROWS, waitMs: FEED_WAIT_MS })
     return feed.map((message) => expandMessageForCountries(message))
   }
   const filters = Object.entries(getCountryFilters())
