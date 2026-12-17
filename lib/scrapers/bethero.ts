@@ -1,6 +1,7 @@
 import WebSocket from 'ws'
 import { zstdDecompressSync } from 'node:zlib'
 import { decode as decodeMsgpack, encode as encodeMsgpack } from '@msgpack/msgpack'
+import { expandMessageForCountries } from './bethero-country-filter'
 
 export const BETHERO_SOURCE = 'bethero'
 
@@ -157,6 +158,10 @@ function tagCountry(value: unknown, code: string): unknown {
 
 /** With BETHERO_COUNTRY_FILTERS set, fetches every country filter exactly as Bet Hero shows it; otherwise the plain unfiltered feed. */
 export async function fetchBetHeroAllMessages(cookie: string) {
+  if (process.env.BETHERO_USE_SAVED_FILTERS !== '1') {
+    const feed = await fetchBetHeroMessages(cookie, { rows: MAX_FEED_ROWS })
+    return feed.map((message) => expandMessageForCountries(message))
+  }
   const filters = Object.entries(getCountryFilters())
   if (filters.length === 0) return fetchBetHeroMessages(cookie)
   const results: unknown[][] = []
