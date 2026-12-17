@@ -66,7 +66,11 @@ const LICENCE_ALIASES: Record<string, string[]> = {
   cz: ['czech', 'czechia', 'czech republic', 'cesko', 'česko', 'tjekkiet'],
   hr: ['croatia', 'hrvatska', 'kroatien'],
   gr: ['greece', 'hellas', 'ellada', 'grækenland', 'graekenland'],
+  at: ['austria', 'österreich', 'osterreich', 'oesterreich', 'østrig', 'ostrig'],
+  sk: ['slovakia', 'slovensko', 'slovakiet'],
+  ch: ['switzerland', 'schweiz', 'suisse', 'svizzera'],
   gb: ['uk', 'england'],
+  be: ['belgium', 'belgie', 'belgië', 'belgique', 'belgien'],
 }
 
 type CountryFilter = {
