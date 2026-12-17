@@ -176,16 +176,11 @@ function Group({ id, name, hint, ids, countryCode }: { id: BookmakerCategory; na
 }
 
 export function BookmakerFilter() {
-  const { selectAll, clear, allOn, selected } = useBookmakerFilter();
+  const { selectAll, clear, allOn, selected, country: activeCountry } = useBookmakerFilter();
   const { surebets, bookmakers } = useSurebets();
   const { t } = useLocale();
   const [q, setQ] = useState("");
-  const shownCount = visibleSurebets(surebets, selected).length;
-  const known = new Set(bookmakers.map((b) => b.id));
-  const activeCountry = BOOKMAKER_COUNTRY_SETS.find((country) => {
-    const ids = country.ids.filter((id) => known.has(id));
-    return ids.length > 0 && selected.length === ids.length && ids.every((id) => selected.includes(id));
-  })?.code;
+  const shownCount = visibleSurebets(surebets, selected, activeCountry).length;
   const needle = q.trim().toLowerCase();
   const groups = bookmakerCategories
     .map((c) => ({ ...c, ids: bookmakers.filter((b) => b.category === c.id && b.name.toLowerCase().includes(needle)).map((b) => b.id) }))

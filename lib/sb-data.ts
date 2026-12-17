@@ -96,6 +96,13 @@ function accentFor(margin: number): Surebet['accent'] {
   return 'violet'
 }
 
+const licenceOf = (name: string) => name.match(/\(([^)]*)\)\s*$/)?.[1].trim().toLowerCase()
+
+const legOf = (leg: { bookmaker: string; label: string; odds: number }) => {
+  const licence = licenceOf(leg.bookmaker)
+  return { bookmaker: bookmakerKey(leg.bookmaker), pick: leg.label, odds: leg.odds, ...(licence ? { licence } : {}) }
+}
+
 function toSurebet({ primary: o, alternatives, variants }: Group, now: number): Surebet {
   return {
     alternatives,
@@ -112,17 +119,11 @@ function toSurebet({ primary: o, alternatives, variants }: Group, now: number): 
     time: o.kickoffLabel,
     market: o.player ? `${o.player} · ${o.market}` : o.market,
     profitPct: surebetProfitPct([o.a.odds, o.b.odds]),
-    legs: [
-      { bookmaker: bookmakerKey(o.a.bookmaker), pick: o.a.label, odds: o.a.odds },
-      { bookmaker: bookmakerKey(o.b.bookmaker), pick: o.b.label, odds: o.b.odds },
-    ],
+    legs: [legOf(o.a), legOf(o.b)],
     variants: variants.map((variant) => ({
       id: variant.id,
       profitPct: surebetProfitPct([variant.a.odds, variant.b.odds]),
-      legs: [
-        { bookmaker: bookmakerKey(variant.a.bookmaker), pick: variant.a.label, odds: variant.a.odds },
-        { bookmaker: bookmakerKey(variant.b.bookmaker), pick: variant.b.label, odds: variant.b.odds },
-      ] as Surebet['legs'],
+      legs: [legOf(variant.a), legOf(variant.b)] as Surebet['legs'],
     })),
     accent: accentFor(o.margin),
     favorite: o.favorite,

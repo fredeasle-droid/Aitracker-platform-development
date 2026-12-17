@@ -99,6 +99,49 @@ export const withCountryCode = (countryCode: string | undefined, id: string, nam
     ? `${name} (${LABEL_CODE[countryCode] ?? countryCode.toUpperCase()})`
     : name
 
+export const LICENCE_ALIASES: Record<string, string[]> = {
+  dk: ['denmark', 'danmark'],
+  se: ['sweden', 'sverige'],
+  de: ['germany', 'deutschland', 'tyskland'],
+  es: ['spain', 'espana', 'españa', 'spanien'],
+  fi: ['finland', 'suomi'],
+  it: ['italy', 'italia', 'italien'],
+  fr: ['france', 'frankrig'],
+  tr: ['turkey', 'turkiye', 'türkiye', 'tyrkiet'],
+  hu: ['hungary', 'magyarorszag', 'ungarn'],
+  pt: ['portugal'],
+  nl: ['netherlands', 'nederland', 'holland'],
+  ar: ['argentina', 'argentinien'],
+  mx: ['mexico', 'méxico'],
+  br: ['brazil', 'brasil', 'brasilien'],
+  cz: ['czech', 'czechia', 'czech republic', 'cesko', 'česko', 'tjekkiet'],
+  hr: ['croatia', 'hrvatska', 'kroatien'],
+  gr: ['greece', 'hellas', 'ellada', 'grækenland', 'graekenland'],
+  at: ['austria', 'österreich', 'osterreich', 'oesterreich', 'østrig', 'ostrig'],
+  sk: ['slovakia', 'slovensko', 'slovakiet'],
+  ch: ['switzerland', 'schweiz', 'suisse', 'svizzera'],
+  gb: ['uk', 'england'],
+  be: ['belgium', 'belgie', 'belgië', 'belgique', 'belgien'],
+}
+
+type CountryLeg = { bookmaker: string; licence?: string }
+
+/**
+ * Bet Hero's country rule: "Betano (PT)" only counts in Portugal, and once a country has its own
+ * variant of a bookmaker, the plain name no longer counts there. Unsuffixed names count when on the country's list.
+ */
+export function legsMatchCountry(legSets: readonly (readonly [CountryLeg, CountryLeg])[], countryCode: string): boolean[] {
+  const country = BOOKMAKER_COUNTRY_SETS.find((set) => set.code === countryCode)
+  if (!country) return legSets.map(() => true)
+  const licences = new Set([countryCode, ...(LICENCE_ALIASES[countryCode] ?? [])])
+  const ids = new Set(country.ids)
+  const localVariants = new Set<string>()
+  for (const legs of legSets) for (const leg of legs) if (leg.licence && licences.has(leg.licence)) localVariants.add(leg.bookmaker)
+  return legSets.map((legs) =>
+    legs.every((leg) => (leg.licence ? licences.has(leg.licence) : !localVariants.has(leg.bookmaker) && ids.has(leg.bookmaker))),
+  )
+}
+
 export const BOOKMAKER_COUNTRY_SETS: { code: string; name: string; ids: string[] }[] = [
   { code: 'dk', name: 'Danmark', ids: [...LOCAL_IDS] },
   {

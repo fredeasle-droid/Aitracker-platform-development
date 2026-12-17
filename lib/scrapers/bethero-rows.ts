@@ -31,14 +31,13 @@ type BetHeroRow = {
   books_2?: BetHeroBook[]
 }
 
-const baseName = (name: string) => name.replace(/\s*\(.*?\)\s*$/, '').trim()
-
+/** Keeps the licence suffix ("Betano (ES)") so a country filter can tell the licences apart, like Bet Hero does. */
 function listBooks(books: BetHeroBook[] | undefined) {
   const unique = new Map<string, string>()
   for (const book of books ?? []) {
-    const name = typeof book.name === 'string' ? baseName(book.name) : ''
-    const id = bookmakerKey(name)
-    if (name && id && !unique.has(id)) unique.set(id, name)
+    const name = typeof book.name === 'string' ? book.name.trim() : ''
+    const id = name.toLowerCase()
+    if (name && bookmakerKey(name) && !unique.has(id)) unique.set(id, name)
   }
   return [...unique.values()]
 }
@@ -118,7 +117,7 @@ export async function scrapeBetHero() {
 
   const latest = new Map<string, ScrapedSurebet>()
   for (const item of parsed) {
-    const key = `${item.countryCode}|${item.homeTeam}|${item.awayTeam}|${item.market}|${item.legs.map((leg) => `${bookmakerKey(leg.bookmaker)}:${leg.label}`).join('|')}`
+    const key = `${item.countryCode}|${item.homeTeam}|${item.awayTeam}|${item.market}|${item.legs.map((leg) => `${leg.bookmaker.toLowerCase()}:${leg.label}`).join('|')}`
     const current = latest.get(key)
     if (!current || item.profit > current.profit) latest.set(key, item)
   }

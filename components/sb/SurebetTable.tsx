@@ -371,12 +371,12 @@ function EmptyState() {
 export function SurebetTable() {
   const [starred, setStarred] = useState<Record<number, boolean>>({});
   const toggle = (id: number) => setStarred((s) => ({ ...s, [id]: !s[id] }));
-  const { selected } = useBookmakerFilter();
+  const { selected, country } = useBookmakerFilter();
   const { inSport, query, minProfit, sort, nameOf } = useSurebets();
   const { t } = useLocale();
   const rows = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
-    return visibleSurebets(inSport, selected)
+    return visibleSurebets(inSport, selected, country)
       .filter((b) => {
         if (b.profitPct < minProfit) return false;
         if (!needle) return true;
@@ -385,7 +385,7 @@ export function SurebetTable() {
       })
       .sort((x, y) => sort === "newest" ? y.foundAt - x.foundAt : y.profitPct - x.profitPct)
       .map((b) => ({ b, pct: b.profitPct }));
-  }, [inSport, selected, query, minProfit, sort, nameOf]);
+  }, [inSport, selected, country, query, minProfit, sort, nameOf]);
   const bestId = rows.reduce<(typeof rows)[number] | null>((best, row) => !best || row.pct > best.pct ? row : best, null)?.b.id ?? null;
   return (
     <>
