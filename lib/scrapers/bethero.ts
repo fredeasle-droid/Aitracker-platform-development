@@ -135,14 +135,31 @@ export function fetchBetHeroMessages(cookie: string, options: BetHeroFetchOption
   })
 }
 
-/** With BETHERO_COUNTRY_FILTERS set, fetches the top rows of every country filter; otherwise the plain unfiltered feed. */
+/** Marks every row (and removal id) with the country whose Bet Hero filter delivered it, so the same bet can live under several countries. */
+function tagCountry(value: unknown, code: string): unknown {
+  if (Array.isArray(value)) return value.map((item) => tagCountry(item, code))
+  if (!value || typeof value !== 'object') return value
+  const record = value as Record<string, unknown>
+  if (typeof record.event === 'string' && record.books_1) {
+    const id = typeof record._id === 'string' ? record._id : `${record.parent_id ?? record.event}|${record.market_1}|${record.bet_name_1}`
+    return { ...record, _country: code, _id: `${code}:${id}` }
+  }
+  if (Array.isArray(record.gone)) return { ...record, gone: record.gone.map((id) => (typeof id === 'string' ? `${code}:${id}` : id)) }
+  return Object.fromEntries(Object.entries(record).map(([key, inner]) => [key, tagCountry(inner, code)]))
+}
+
+/** With BETHERO_COUNTRY_FILTERS set, fetches every country filter exactly as Bet Hero shows it; otherwise the plain unfiltered feed. */
 export async function fetchBetHeroAllMessages(cookie: string) {
-  const filters = Object.values(getCountryFilters())
+  const filters = Object.entries(getCountryFilters())
   if (filters.length === 0) return fetchBetHeroMessages(cookie)
   const results: unknown[][] = []
   for (let i = 0; i < filters.length; i += 4) {
     const batch = filters.slice(i, i + 4)
-    results.push(...(await Promise.all(batch.map((filterId) => fetchBetHeroMessages(cookie, { filterId, rows: COUNTRY_ROWS })))))
+    results.push(
+      ...(await Promise.all(
+        batch.map(async ([code, filterId]) => (await fetchBetHeroMessages(cookie, { filterId, rows: COUNTRY_ROWS })).map((message) => tagCountry(message, code))),
+      )),
+    )
   }
   return results.flat()
 }

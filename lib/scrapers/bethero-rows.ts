@@ -14,6 +14,7 @@ type BetHeroRow = {
   country_name?: string
   country_code?: string
   countryCode?: string
+  _country?: string
   live?: boolean
   start?: number
   timestamp?: number
@@ -73,8 +74,9 @@ function parseRow(row: BetHeroRow, now: number): ScrapedSurebet[] {
   const market = line ? `${baseMarket} ${Math.abs(Number(line))}` : baseMarket
   const derivedCountry = deriveCountry([row.country_name, row.country, row.league].filter(Boolean).join(' '))
   const rawCountryCode = (row.country_code ?? row.countryCode)?.trim().toLowerCase()
-  const countryCode = rawCountryCode === 'gb' || rawCountryCode === 'uk' ? derivedCountry?.code ?? 'gb-eng' : rawCountryCode || derivedCountry?.code || 'international'
-  const countryName = row.country_name?.trim() || derivedCountry?.name || BOOKMAKER_COUNTRIES.find((country) => country.code === countryCode)?.name || row.country?.trim() || 'International'
+  const filterCountry = row._country?.toLowerCase()
+  const countryCode = filterCountry || (rawCountryCode === 'gb' || rawCountryCode === 'uk' ? derivedCountry?.code ?? 'gb-eng' : rawCountryCode || derivedCountry?.code || 'international')
+  const countryName = (filterCountry ? BOOKMAKER_COUNTRIES.find((country) => country.code === filterCountry)?.name : undefined) || row.country_name?.trim() || derivedCountry?.name || BOOKMAKER_COUNTRIES.find((country) => country.code === countryCode)?.name || row.country?.trim() || 'International'
   const sport = displaySport(row.sport ?? '')
   const league = row.league || 'Ukendt liga'
   const result: ScrapedSurebet[] = []
