@@ -74,6 +74,8 @@ export const COUNTRY_BOOKMAKER_NAMES: Record<string, string> = {
   bingoal: 'Bingoal',
   jacksnl: 'JACKS.NL',
   hollandcasino: 'Holland Casino',
+  goldbet: 'GoldBet',
+  mybet: 'MyBet',
 }
 
 /** Bookmakers Bethero shows with the country code in the name for a country, e.g. "bwin (BE)". Taken from the screenshots. */
@@ -82,13 +84,15 @@ export const COUNTRY_CODE_LABELLED_IDS: Record<string, string[]> = {
   be: ['bwin', 'stanleybet', '711', 'bingoal', 'unibet', 'meridianbet', 'bet777', 'ladbrokes', 'starsport'],
   fi: ['casumo', 'unibet'],
   se: ['888sport', 'mrgreen', 'campobet', 'casumo'],
-  es: ['paf', 'speedybet', 'marathonbet', 'pokerstars'],
+  es: ['paf', 'speedybet', 'marathonbet', 'pokerstars', 'winamax'],
+  fr: ['winamax'],
+  ar: ['goldbet', 'mybet'],
   pt: ['betclic', 'bwin', 'betano', 'goldenpark'],
   gb: ['bettabet', 'betmgm', 'leovegas', 'unibet', '10bet'],
 }
 
 /** Bethero writes Great Britain as "UK" in bookmaker names. */
-const LABEL_CODE: Record<string, string> = { gb: 'UK' }
+const LABEL_CODE: Record<string, string> = { gb: 'UK', ar: 'AU' }
 
 export const withCountryCode = (countryCode: string | undefined, id: string, name: string) =>
   countryCode && COUNTRY_CODE_LABELLED_IDS[countryCode]?.includes(id)
@@ -483,6 +487,8 @@ export const BOOKMAKER_COUNTRY_SETS: { code: string; name: string; ids: string[]
       'matchbook',
       'matchbookzero',
       'maxxwin',
+      'goldbet',
+      'mybet',
       'metawin',
       'overtimemarkets',
       'pinnacle',
