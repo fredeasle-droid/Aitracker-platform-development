@@ -61,6 +61,12 @@ function decodeBinaryMessage(data: WebSocket.RawData): unknown {
 
 export class BetHeroSessionError extends Error {}
 
+export class BetHeroPinConflictError extends Error {
+  constructor() {
+    super('Bet Hero afviste forbindelsen (PinConflict): kontoen har allerede en åben session, fx en Bet Hero-fane i en browser. Luk alle Bet Hero-faner og prøv igen.')
+  }
+}
+
 function hasRows(message: unknown) {
   if (Array.isArray(message)) return message.length > 0
   if (!message || typeof message !== 'object') return false
@@ -120,6 +126,7 @@ export function fetchBetHeroMessages(cookie: string, options: BetHeroFetchOption
         } else {
           const text = data.toString()
           if (text === 'Unauthorized') return finish(new BetHeroSessionError('Bet Hero-sessionen er udløbet'))
+          if (text === 'PinConflict') return finish(new BetHeroPinConflictError())
           message = JSON.parse(text)
         }
       } catch {
