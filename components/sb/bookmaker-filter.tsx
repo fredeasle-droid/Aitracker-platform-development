@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { BookmakerId } from "./data";
 import { useSurebets } from "./surebets-context";
+import { BOOKMAKER_COUNTRY_SETS } from "@/lib/bookmaker-countries";
 
 const STORAGE_KEY = "bt-bookmakers-off-v3";
 
@@ -15,6 +16,8 @@ type Ctx = {
   selectAll: () => void;
   clear: () => void;
   allOn: boolean;
+  /** Code of the country whose bookmaker list is exactly the current selection, if any. */
+  country: string | undefined;
 };
 
 const BookmakerFilterContext = createContext<Ctx | null>(null);
@@ -47,7 +50,13 @@ export function BookmakerFilterProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Ctx>(() => {
     const selected = all.filter((id) => !off.includes(id));
+    const known = new Set(all);
+    const country = BOOKMAKER_COUNTRY_SETS.find((set) => {
+      const ids = set.ids.filter((id) => known.has(id));
+      return ids.length > 0 && selected.length === ids.length && ids.every((id) => selected.includes(id));
+    })?.code;
     return {
+      country,
       selected,
       isOn: (id) => !off.includes(id),
       toggle,

@@ -32,9 +32,6 @@ export function GET(request: Request) {
   const filters = Object.entries(getCountryFilters()).map(([code, id]) => ({ code: code.toUpperCase(), id }))
   const script = `// ==UserScript==
 // @name         BetTracker Bet Hero bridge
-// @version      1.${filters.length}
-// @updateURL    ${origin}/api/bethero/userscript
-// @downloadURL  ${origin}/api/bethero/userscript
 // @match        https://betherosports.com/*
 // @run-at       document-start
 // @grant        none
@@ -126,10 +123,13 @@ export function GET(request: Request) {
       setTimeout(() => { console.log('[BetTracker] filter', id, received, 'beskeder'); status(code + ' (' + id + '): ' + received + ' beskeder', received > 0); socket.close(); }, EXTRA_LISTEN_MS);
     });
   };
+  let logged = 0;
   const captureTemplate = (data, url, protocols) => {
-    if (template) return;
+    if (template && logged >= 3) return;
     Promise.resolve(data instanceof Blob ? data.arrayBuffer() : data).then((raw) => {
       const bytes = raw instanceof ArrayBuffer ? new Uint8Array(raw) : ArrayBuffer.isView(raw) ? new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength) : null;
+      if (bytes && logged < 3) { logged++; console.log('[BetTracker] sendt besked ' + logged + ' (base64): ' + toB64(bytes)); }
+      if (template) return;
       if (!bytes || findBytes(bytes, FILTERS_KEY) < 0) return;
       template = bytes.slice();
       runExtra(url, protocols);

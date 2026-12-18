@@ -1,3 +1,5 @@
+import { legsMatchCountry } from "@/lib/bookmaker-countries";
+
 /** Normalised bookmaker key, e.g. "Danske Spil" -> "danskespil". */
 export type BookmakerId = string;
 
@@ -13,7 +15,7 @@ export const bookmakerCategories: { id: BookmakerCategory; name: string; hint: s
 export type BookmakerInfo = { id: BookmakerId; name: string; category: BookmakerCategory };
 
 /** One side of a surebet: what to bet, where, and at which odds. */
-export type Leg = { bookmaker: BookmakerId; pick: string; odds: number };
+export type Leg = { bookmaker: BookmakerId; pick: string; odds: number; /** Licence country from the feed, e.g. "es" for "Betano (ES)". */ licence?: string };
 
 /** `short` is used in compact lists such as the live ticker. */
 export type Team = { name: string; short?: string; crest: string | null };
@@ -71,12 +73,19 @@ function accentForProfit(profitPct: number): Surebet['accent'] {
 }
 
 /** Select the best stored bookmaker pair that is actually enabled in the user’s filter. */
-export function visibleSurebets(list: readonly Surebet[], selected: readonly BookmakerId[]): Surebet[] {
+export function visibleSurebets(list: readonly Surebet[], selected: readonly BookmakerId[], country?: string): Surebet[] {
   if (selected.length === 0) return [];
   const on = new Set(selected);
+  const candidatesOf = (surebet: Surebet) => (surebet.variants?.length ? surebet.variants : [{ id: surebet.id, legs: surebet.legs, profitPct: surebet.profitPct }]);
+  const countryOk = new Map<Surebet["legs"], boolean>();
+  if (country) {
+    const all = list.flatMap((surebet) => candidatesOf(surebet).map((candidate) => candidate.legs));
+    const result = legsMatchCountry(all, country);
+    all.forEach((legs, index) => countryOk.set(legs, result[index]));
+  }
   return list.flatMap((surebet) => {
-    const variant = (surebet.variants?.length ? surebet.variants : [{ id: surebet.id, legs: surebet.legs, profitPct: surebet.profitPct }])
-      .filter((candidate) => candidate.legs.every((leg) => on.has(leg.bookmaker)))
+  const variant = candidatesOf(surebet)
+  .filter((candidate) => candidate.legs.every((leg) => on.has(leg.bookmaker)) && (!country || countryOk.get(candidate.legs) !== false))
       .sort((a, b) => b.profitPct - a.profitPct)[0];
     return variant ? [{ ...surebet, id: variant.id, legs: variant.legs, profitPct: variant.profitPct, accent: accentForProfit(variant.profitPct), alternatives: surebet.alternatives.filter((alternative) => on.has(alternative.bookmaker)) }] : [];
   });

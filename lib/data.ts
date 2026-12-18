@@ -1,6 +1,8 @@
 import 'server-only'
 import { cache } from 'react'
-import { and, desc, eq } from 'drizzle-orm'
+import { and, desc, eq, gt } from 'drizzle-orm'
+
+const FRESH_WINDOW_MS = 10 * 60_000
 import { db } from '@/lib/db'
 import { bets, favorites, opportunities } from '@/lib/db/schema'
 import { getOptionalUserId, getUserId } from '@/lib/user'
@@ -112,7 +114,12 @@ export const getAllOpportunities = cache(async () => {
 
   try {
     const loadRows = async () => {
-      const rows = await db.select().from(opportunities).orderBy(desc(opportunities.createdAt))
+      const freshSince = new Date(Date.now() - FRESH_WINDOW_MS)
+      const rows = await db
+        .select()
+        .from(opportunities)
+        .where(and(gt(opportunities.updatedAt, freshSince), gt(opportunities.kickoff, new Date())))
+        .orderBy(desc(opportunities.createdAt))
       return rows.filter((row) => !isHockeySport(row.sport))
     }
     let rows = await loadRows()

@@ -9,7 +9,7 @@ import { getBookmaker } from "@/lib/bookmakers";
 import { useBookmakerFilter } from "./bookmaker-filter";
 import { useSurebets } from "./surebets-context";
 import { useLocale } from "@/components/locale-provider";
-import { BOOKMAKER_COUNTRY_SETS } from "@/lib/bookmaker-countries";
+import { BOOKMAKER_COUNTRY_SETS, withCountryCode } from "@/lib/bookmaker-countries";
 import { cn } from "@/lib/utils";
 
 const categoryIcon: Record<BookmakerCategory, typeof MapPin> = { local: MapPin, exchange: ArrowLeftRight, crypto: Bitcoin, other: Globe };
@@ -127,7 +127,7 @@ function CountryChips() {
   );
 }
 
-function Group({ id, name, hint, ids }: { id: BookmakerCategory; name: string; hint: string; ids: BookmakerId[] }) {
+function Group({ id, name, hint, ids, countryCode }: { id: BookmakerCategory; name: string; hint: string; ids: BookmakerId[]; countryCode?: string }) {
   const { selected, toggleMany } = useBookmakerFilter();
   const { bookmakers, surebets } = useSurebets();
   const { t } = useLocale();
@@ -168,7 +168,7 @@ function Group({ id, name, hint, ids }: { id: BookmakerCategory; name: string; h
       </div>
       <div className="grid grid-cols-2 gap-1.5 px-2.5 pb-3 pt-1">
         {tiles.map((b) => (
-          <Tile key={b.id} id={b.id} name={b.name} count={b.count} />
+          <Tile key={b.id} id={b.id} name={withCountryCode(countryCode, b.id, b.name)} count={b.count} />
         ))}
       </div>
     </section>
@@ -176,11 +176,11 @@ function Group({ id, name, hint, ids }: { id: BookmakerCategory; name: string; h
 }
 
 export function BookmakerFilter() {
-  const { selectAll, clear, allOn, selected } = useBookmakerFilter();
+  const { selectAll, clear, allOn, selected, country: activeCountry } = useBookmakerFilter();
   const { surebets, bookmakers } = useSurebets();
   const { t } = useLocale();
   const [q, setQ] = useState("");
-  const shownCount = visibleSurebets(surebets, selected).length;
+  const shownCount = visibleSurebets(surebets, selected, activeCountry).length;
   const needle = q.trim().toLowerCase();
   const groups = bookmakerCategories
     .map((c) => ({ ...c, ids: bookmakers.filter((b) => b.category === c.id && b.name.toLowerCase().includes(needle)).map((b) => b.id) }))
@@ -248,7 +248,7 @@ export function BookmakerFilter() {
 
         <div className="bk-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain pt-1">
           {groups.map((g) => (
-            <Group key={g.id} id={g.id} name={t(categoryText[g.id].name)} hint={t(categoryText[g.id].hint)} ids={g.ids} />
+            <Group key={g.id} id={g.id} name={t(categoryText[g.id].name)} hint={t(categoryText[g.id].hint)} ids={g.ids} countryCode={activeCountry} />
           ))}
           {groups.length === 0 && <div className="px-4 py-10 text-center text-[13px] text-muted-foreground">{t("sbNoBkMatch", { q })}</div>}
           <div className="mx-2.5 mb-2.5 flex items-start gap-2 rounded-lg bg-surface-elevated/60 px-3 py-2 text-[11.5px] leading-snug text-muted-foreground">

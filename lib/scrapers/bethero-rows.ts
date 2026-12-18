@@ -14,6 +14,7 @@ type BetHeroRow = {
   country_name?: string
   country_code?: string
   countryCode?: string
+  _country?: string
   live?: boolean
   start?: number
   timestamp?: number
@@ -31,14 +32,13 @@ type BetHeroRow = {
   books_2?: BetHeroBook[]
 }
 
-const baseName = (name: string) => name.replace(/\s*\(.*?\)\s*$/, '').trim()
-
+/** Keeps the licence suffix ("Betano (ES)") so a country filter can tell the licences apart, like Bet Hero does. */
 function listBooks(books: BetHeroBook[] | undefined) {
   const unique = new Map<string, string>()
   for (const book of books ?? []) {
-    const name = typeof book.name === 'string' ? baseName(book.name) : ''
-    const id = bookmakerKey(name)
-    if (name && id && !unique.has(id)) unique.set(id, name)
+    const name = typeof book.name === 'string' ? book.name.trim() : ''
+    const id = name.toLowerCase()
+    if (name && bookmakerKey(name) && !unique.has(id)) unique.set(id, name)
   }
   return [...unique.values()]
 }
@@ -74,8 +74,9 @@ function parseRow(row: BetHeroRow, now: number): ScrapedSurebet[] {
   const market = line ? `${baseMarket} ${Math.abs(Number(line))}` : baseMarket
   const derivedCountry = deriveCountry([row.country_name, row.country, row.league].filter(Boolean).join(' '))
   const rawCountryCode = (row.country_code ?? row.countryCode)?.trim().toLowerCase()
-  const countryCode = rawCountryCode === 'gb' || rawCountryCode === 'uk' ? derivedCountry?.code ?? 'gb-eng' : rawCountryCode || derivedCountry?.code || 'international'
-  const countryName = row.country_name?.trim() || derivedCountry?.name || BOOKMAKER_COUNTRIES.find((country) => country.code === countryCode)?.name || row.country?.trim() || 'International'
+  const filterCountry = row._country?.toLowerCase()
+  const countryCode = filterCountry || (rawCountryCode === 'gb' || rawCountryCode === 'uk' ? derivedCountry?.code ?? 'gb-eng' : rawCountryCode || derivedCountry?.code || 'international')
+  const countryName = (filterCountry ? BOOKMAKER_COUNTRIES.find((country) => country.code === filterCountry)?.name : undefined) || row.country_name?.trim() || derivedCountry?.name || BOOKMAKER_COUNTRIES.find((country) => country.code === countryCode)?.name || row.country?.trim() || 'International'
   const sport = displaySport(row.sport ?? '')
   const league = row.league || 'Ukendt liga'
   const result: ScrapedSurebet[] = []
@@ -118,7 +119,7 @@ export async function scrapeBetHero() {
 
   const latest = new Map<string, ScrapedSurebet>()
   for (const item of parsed) {
-    const key = `${item.countryCode}|${item.homeTeam}|${item.awayTeam}|${item.market}|${item.legs.map((leg) => `${bookmakerKey(leg.bookmaker)}:${leg.label}`).join('|')}`
+    const key = `${item.countryCode}|${item.homeTeam}|${item.awayTeam}|${item.market}|${item.legs.map((leg) => `${leg.bookmaker.toLowerCase()}:${leg.label}`).join('|')}`
     const current = latest.get(key)
     if (!current || item.profit > current.profit) latest.set(key, item)
   }

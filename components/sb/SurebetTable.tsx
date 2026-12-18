@@ -1,9 +1,9 @@
 "use client";
 import { useMemo, useState } from "react";
 import Link from "@/components/localized-link";
-import { ArrowRight, Crown, LockKeyhole, SearchX, ShieldCheck, Star, X } from "lucide-react";
+import { ArrowRight, Crown, LockKeyhole, SearchX, ShieldCheck, Star } from "lucide-react";
 import { formatPct, visibleSurebets, type Surebet } from "./data";
-import { BookmakerBadge, BookmakerMark } from "./BookmakerMark";
+import { BookmakerMark } from "./BookmakerMark";
 import { useBookmakerFilter } from "./bookmaker-filter";
 import { useSurebets } from "./surebets-context";
 import { ValueGauge } from "./ValueGauge";
@@ -308,7 +308,7 @@ function DetailsButton({ href, className, short }: { href: string; className?: s
 }
 
 function ListHeader({ count }: { count: number }) {
-  const { allOn, selected, toggle, selectAll } = useBookmakerFilter();
+  const { allOn, selected, selectAll } = useBookmakerFilter();
   const { inSport, bookmakers, sport } = useSurebets();
   const { t } = useLocale();
   const sportLabels = { Fodbold: t("sbFootball"), Basketball: t("sbBasketball"), Tennis: t("sbTennis"), Ishockey: t("sbIceHockey"), Esport: t("sbEsport") };
@@ -327,23 +327,9 @@ function ListHeader({ count }: { count: number }) {
         </div>
       </div>
       {!allOn && selected.length > 0 && (
-        <div className="row-enter mt-3 flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-[12px] font-semibold text-muted-foreground">{t("sbBookmakersColon")}</span>
-          {bookmakers
-            .filter((bk) => selected.includes(bk.id))
-            .map((bk) => (
-              <button
-                key={bk.id}
-                onClick={() => toggle(bk.id)}
-                aria-label={t("sbRemoveBk", { name: bk.name })}
-                className="bk-chip group/chip flex items-center gap-1.5 rounded-full py-0.5 pl-0.5 pr-2 text-[12px] font-semibold transition hover:brightness-125"
-              >
-                <BookmakerBadge id={bk.id} className="h-5 w-5 text-[8px]" />
-                {bk.name}
-                <X className="h-3 w-3 text-muted-foreground transition group-hover/chip:text-foreground" />
-              </button>
-            ))}
-          <button onClick={selectAll} className="ml-1 rounded-md px-1.5 py-0.5 text-[12px] font-semibold text-primary-glow hover:underline">
+        <div className="row-enter mt-2 flex items-center gap-2 text-[12px] font-semibold text-muted-foreground">
+          {t("sbBookmakersN", { n: selected.length })}
+          <button onClick={selectAll} className="rounded-md px-1.5 py-0.5 text-primary-glow hover:underline">
             {t("sbReset")}
           </button>
         </div>
@@ -385,12 +371,12 @@ function EmptyState() {
 export function SurebetTable() {
   const [starred, setStarred] = useState<Record<number, boolean>>({});
   const toggle = (id: number) => setStarred((s) => ({ ...s, [id]: !s[id] }));
-  const { selected } = useBookmakerFilter();
+  const { selected, country } = useBookmakerFilter();
   const { inSport, query, minProfit, sort, nameOf } = useSurebets();
   const { t } = useLocale();
   const rows = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
-    return visibleSurebets(inSport, selected)
+    return visibleSurebets(inSport, selected, country)
       .filter((b) => {
         if (b.profitPct < minProfit) return false;
         if (!needle) return true;
@@ -399,7 +385,7 @@ export function SurebetTable() {
       })
       .sort((x, y) => sort === "newest" ? y.foundAt - x.foundAt : y.profitPct - x.profitPct)
       .map((b) => ({ b, pct: b.profitPct }));
-  }, [inSport, selected, query, minProfit, sort, nameOf]);
+  }, [inSport, selected, country, query, minProfit, sort, nameOf]);
   const bestId = rows.reduce<(typeof rows)[number] | null>((best, row) => !best || row.pct > best.pct ? row : best, null)?.b.id ?? null;
   return (
     <>
